@@ -1,5 +1,6 @@
 --------------------------
 Changes in 1.8.6
+- Harden npk reader.
 - Harden zip reader. Thanks @Lars Müller for reporting some of the problems. 
   There are likely many more security problems in it as this wasn't written with safety in mind.
   So only use with .zip files you trust.

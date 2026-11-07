@@ -1294,7 +1294,7 @@ void C3DSMeshFileLoader::readTextureCoords(io::IReadFile* file, ChunkData& data)
 #endif
 	data.read += sizeof(CountTCoords);
 
-	s32 tcoordsBufferByteSize = CountTCoords * sizeof(f32) * 2;
+	u32 tcoordsBufferByteSize = CountTCoords * sizeof(f32) * 2;
 
 	if (data.header.length - data.read != tcoordsBufferByteSize)
 	{
@@ -1375,7 +1375,7 @@ void C3DSMeshFileLoader::readVertices(io::IReadFile* file, ChunkData& data)
 #endif
 	data.read += sizeof(CountVertices);
 
-	const s32 vertexBufferByteSize = CountVertices * sizeof(f32) * 3;
+	const u32 vertexBufferByteSize = CountVertices * sizeof(f32) * 3;
 
 	if (data.header.length - data.read != vertexBufferByteSize)
 	{

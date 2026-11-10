@@ -81,7 +81,11 @@ bool CB3DMeshFileLoader::load()
 	//------ Get header ------
 
 	SB3dChunkHeader header;
-	B3DFile->read(&header, sizeof(header));
+	if( B3DFile->read(&header, sizeof(header)) != sizeof(header))
+	{
+		os::Printer::log("Missing complete b3d file header", ELL_ERROR);
+		return false;
+	}
 #ifdef __BIG_ENDIAN__
 	header.size = os::Byteswap::byteswap(header.size);
 #endif
@@ -96,7 +100,7 @@ bool CB3DMeshFileLoader::load()
 	B3dStack.push_back(SB3dChunk(header, B3DFile->getPos()-8));
 
 	// Get file version, but ignore it, as it's not important with b3d files...
-	s32 fileVersion;
+	s32 fileVersion=0;
 	B3DFile->read(&fileVersion, sizeof(fileVersion));
 #ifdef __BIG_ENDIAN__
 	fileVersion = os::Byteswap::byteswap(fileVersion);
@@ -106,7 +110,8 @@ bool CB3DMeshFileLoader::load()
 
 	while ( (B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos() )
 	{
-		B3DFile->read(&header, sizeof(header));
+		if ( B3DFile->read(&header, sizeof(header)) != sizeof(header) )
+			break;
 #ifdef __BIG_ENDIAN__
 		header.size = os::Byteswap::byteswap(header.size);
 #endif
@@ -190,7 +195,11 @@ bool CB3DMeshFileLoader::readChunkNODE(CSkinnedMesh::SJoint *inJoint)
 	while(B3dStack.getLast().startposition + B3dStack.getLast().length > B3DFile->getPos()) // this chunk repeats
 	{
 		SB3dChunkHeader header;
-		B3DFile->read(&header, sizeof(header));
+		if ( B3DFile->read(&header, sizeof(header)) != sizeof(header) )
+		{
+			os::Printer::log("Incomplete chunk header");
+			return false;
+		}
 #ifdef __BIG_ENDIAN__
 		header.size = os::Byteswap::byteswap(header.size);
 #endif
@@ -259,7 +268,11 @@ bool CB3DMeshFileLoader::readChunkMESH(CSkinnedMesh::SJoint *inJoint)
 	while((B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos()) //this chunk repeats
 	{
 		SB3dChunkHeader header;
-		B3DFile->read(&header, sizeof(header));
+		if ( B3DFile->read(&header, sizeof(header)) != sizeof(header) )
+		{
+			os::Printer::log("Incomplete chunk header");
+			return false;
+		}
 #ifdef __BIG_ENDIAN__
 		header.size = os::Byteswap::byteswap(header.size);
 #endif
@@ -348,7 +361,9 @@ bool CB3DMeshFileLoader::readChunkVRTS(CSkinnedMesh::SJoint *inJoint)
 #endif
 
 	const s32 max_tex_coords = 3;
-	s32 flags, tex_coord_sets, tex_coord_set_size;
+	s32 flags = 0;
+	s32 tex_coord_sets = 0;
+	s32 tex_coord_set_size = 0;
 
 	B3DFile->read(&flags, sizeof(flags));
 	B3DFile->read(&tex_coord_sets, sizeof(tex_coord_sets));
@@ -484,7 +499,7 @@ bool CB3DMeshFileLoader::readChunkTRIS(scene::SSkinMeshBuffer *meshBuffer, u32 m
 
 	while((B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos()) // this chunk repeats
 	{
-		s32 vertex_id[3];
+		s32 vertex_id[3] = {};
 
 		B3DFile->read(vertex_id, 3*sizeof(s32));
 #ifdef __BIG_ENDIAN__
@@ -586,8 +601,8 @@ bool CB3DMeshFileLoader::readChunkBONE(CSkinnedMesh::SJoint *inJoint)
 	{
 		while((B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos()) // this chunk repeats
 		{
-			u32 globalVertexID;
-			f32 strength;
+			u32 globalVertexID = 0;
+			f32 strength = 0.f;
 			B3DFile->read(&globalVertexID, sizeof(globalVertexID));
 			B3DFile->read(&strength, sizeof(strength));
 #ifdef __BIG_ENDIAN__
@@ -634,7 +649,7 @@ bool CB3DMeshFileLoader::readChunkKEYS(CSkinnedMesh::SJoint *inJoint)
 	}
 #endif
 
-	s32 flags;
+	s32 flags = 0;
 	B3DFile->read(&flags, sizeof(flags));
 #ifdef __BIG_ENDIAN__
 	flags = os::Byteswap::byteswap(flags);
@@ -649,7 +664,7 @@ bool CB3DMeshFileLoader::readChunkKEYS(CSkinnedMesh::SJoint *inJoint)
 	bool isFirst[3]={true,true,true};
 	while((B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos()) //this chunk repeats
 	{
-		s32 frame;
+		s32 frame=0;
 
 		B3DFile->read(&frame, sizeof(frame));
 		#ifdef __BIG_ENDIAN__
@@ -657,7 +672,7 @@ bool CB3DMeshFileLoader::readChunkKEYS(CSkinnedMesh::SJoint *inJoint)
 		#endif
 
 		// Add key frames, frames in Irrlicht are zero-based
-		f32 data[4];
+		f32 data[4] = {};
 		if (flags & 1)
 		{
 			readFloats(data, 3);
@@ -780,9 +795,9 @@ bool CB3DMeshFileLoader::readChunkANIM()
 	os::Printer::log(logStr.c_str());
 #endif
 
-	s32 animFlags; //not stored\used
-	s32 animFrames;//not stored\used
-	f32 animFPS; //not stored\used
+	s32 animFlags = 0; //not stored\used
+	s32 animFrames = 0;//not stored\used
+	f32 animFPS = 0.f; //not stored\used
 
 	B3DFile->read(&animFlags, sizeof(s32));
 	B3DFile->read(&animFrames, sizeof(s32));
@@ -855,7 +870,7 @@ bool CB3DMeshFileLoader::readChunkBRUS()
 	os::Printer::log(logStr.c_str());
 #endif
 
-	u32 n_texs;
+	u32 n_texs = 0;
 	B3DFile->read(&n_texs, sizeof(u32));
 #ifdef __BIG_ENDIAN__
 	n_texs = os::Byteswap::byteswap(n_texs);

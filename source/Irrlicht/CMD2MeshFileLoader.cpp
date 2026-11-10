@@ -31,12 +31,13 @@ namespace scene
 		s32 skinWidth;	     // width of the texture
 		s32 skinHeight;      // height of the texture
 		s32 frameSize;       // size in bytes of an animation frame
-		s32 numSkins;        // number of textures
-		s32 numVertices;     // total number of vertices
-		s32 numTexcoords;    // number of vertices with texture coords
-		s32 numTriangles;    // number of triangles
-		s32 numGlCommands;   // number of opengl commands (triangle strip or triangle fan)
-		s32 numFrames;       // animation keyframe count
+		u32 numSkins;        // number of textures
+		u32 numVertices;     // total number of vertices
+		u32 numTexcoords;    // number of vertices with texture coordinates
+		u32 numTriangles;    // number of triangles
+		u32 numGlCommands;   // number of opengl commands (triangle strip or triangle fan)
+		u32 numFrames;       // animation keyframe count
+		// TODO: didn't change offsets to u32 as I don't know yet if they can be negative. But probably not.
 		s32 offsetSkins;     // offset in bytes to 64 character skin names
 		s32 offsetTexcoords; // offset in bytes to texture coordinate list
 		s32 offsetTriangles; // offset in bytes to triangle list
@@ -123,7 +124,11 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 
 	SMD2Header header;
 
-	file->read(&header, sizeof(SMD2Header));
+	if ( file->read(&header, sizeof(SMD2Header)) != sizeof(SMD2Header) )
+	{
+		os::Printer::log("MD2 Loader: Incomplete header", file->getFileName(), ELL_WARNING);
+		return false;
+	}
 
 #ifdef __BIG_ENDIAN__
 	header.magic = os::Byteswap::byteswap(header.magic);
@@ -173,8 +178,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 	mesh->FrameList = new core::array<CAnimatedMeshMD2::SMD2Vert>[header.numFrames];
 
 	// allocate space in vertex arrays
-	s32 i;
-	for (i=0; i<header.numFrames; ++i)
+	for (u32 i=0; i<header.numFrames; ++i)
 		mesh->FrameList[i].reallocate(header.numVertices);
 
 	// allocate interpolation buffer vertices
@@ -182,8 +186,8 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 
 	// populate triangles
 	mesh->InterpolationBuffer->Indices.reallocate(header.numTriangles*3);
-	const s32 count = header.numTriangles*3;
-	for (i=0; i<count; i+=3)
+	const u32 count = header.numTriangles*3;
+	for (u32 i=0; i<count; i+=3)
 	{
 		mesh->InterpolationBuffer->Indices.push_back(i);
 		mesh->InterpolationBuffer->Indices.push_back(i+1);
@@ -197,7 +201,8 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 	file->seek(header.offsetTexcoords);
 	SMD2TextureCoordinate* textureCoords = new SMD2TextureCoordinate[header.numTexcoords];
 
-	if (!file->read(textureCoords, sizeof(SMD2TextureCoordinate)*header.numTexcoords))
+	const u32 readSizeTextureCoordinates = sizeof(SMD2TextureCoordinate)*header.numTexcoords;
+	if ((u32)file->read(textureCoords, readSizeTextureCoordinates) != readSizeTextureCoordinates)
 	{
 		delete[] textureCoords;
 		os::Printer::log("MD2 Loader: Error reading TextureCoords.", file->getFileName(), ELL_ERROR);
@@ -205,7 +210,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 	}
 
 #ifdef __BIG_ENDIAN__
-	for (i=0; i<header.numTexcoords; ++i)
+	for (u32 i=0; i<header.numTexcoords; ++i)
 	{
 		textureCoords[i].s = os::Byteswap::byteswap(textureCoords[i].s);
 		textureCoords[i].t = os::Byteswap::byteswap(textureCoords[i].t);
@@ -217,7 +222,8 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 	file->seek(header.offsetTriangles);
 
 	SMD2Triangle *triangles = new SMD2Triangle[header.numTriangles];
-	if (!file->read(triangles, header.numTriangles *sizeof(SMD2Triangle)))
+	const u32 readSizeTriangles = header.numTriangles *sizeof(SMD2Triangle);
+	if ((u32)file->read(triangles, readSizeTriangles) != readSizeTriangles)
 	{
 		delete[] triangles;
 		delete[] textureCoords;
@@ -227,7 +233,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 	}
 
 #ifdef __BIG_ENDIAN__
-	for (i=0; i<header.numTriangles; ++i)
+	for (u32 i=0; i<header.numTriangles; ++i)
 	{
 		triangles[i].vertexIndices[0] = os::Byteswap::byteswap(triangles[i].vertexIndices[0]);
 		triangles[i].vertexIndices[1] = os::Byteswap::byteswap(triangles[i].vertexIndices[1]);
@@ -240,16 +246,17 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 
 	// read Vertices
 
-	u8 buffer[MAX_FRAME_SIZE];
+	u8 buffer[MAX_FRAME_SIZE] = {};
 	SMD2Frame* frame = (SMD2Frame*)buffer;
 
 	file->seek(header.offsetFrames);
 
-	for (i = 0; i<header.numFrames; ++i)
+	for (u32 i = 0; i<header.numFrames; ++i)
 	{
 		// read vertices
 
 		file->read(frame, header.frameSize);
+		frame->name[sizeof(frame->name)-1] = 0;
 
 #ifdef __BIG_ENDIAN__
 		frame->scale[0] = os::Byteswap::byteswap(frame->scale[0]);
@@ -300,7 +307,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 		mesh->FrameTransforms[i].translate.Y = frame->translate[2];
 
 		// add vertices
-		for (s32 j=0; j<header.numTriangles; ++j)
+		for (u32 j=0; j<header.numTriangles; ++j)
 		{
 			for (u32 ti=0; ti<3; ++ti)
 			{
@@ -326,7 +333,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 
 			box.reset(pos);
 
-			for (s32 j=1; j<header.numTriangles*3; ++j)
+			for (u32 j=1; j<header.numTriangles*3; ++j)
 			{
 				pos.X = f32(mesh->FrameList[i] [j].Pos.X) * mesh->FrameTransforms[i].scale.X + mesh->FrameTransforms[i].translate.X;
 				pos.Y = f32(mesh->FrameList[i] [j].Pos.Y) * mesh->FrameTransforms[i].scale.Y + mesh->FrameTransforms[i].translate.Y;
@@ -344,7 +351,7 @@ bool CMD2MeshFileLoader::loadFile(io::IReadFile* file, CAnimatedMeshMD2* mesh)
 		f32 dmaxs = 1.0f/(header.skinWidth);
 		f32 dmaxt = 1.0f/(header.skinHeight);
 
-		for (s32 t=0; t<header.numTriangles; ++t)
+		for (u32 t=0; t<header.numTriangles; ++t)
 		{
 			for (s32 n=0; n<3; ++n)
 			{

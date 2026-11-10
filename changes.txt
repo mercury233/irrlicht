@@ -1,8 +1,8 @@
---------------------------
+﻿--------------------------
 Changes in 1.8.6
 - Harden 3ds loader. It wasn't written with safety in mind, only use with files you trust.
 - Harden npk, pak, wad and tar archive readers.
-- Harden zip reader. Thanks @Lars M�ller for reporting some of the problems. 
+- Harden zip reader. Thanks @Lars Müller for reporting some of the problems. 
   There are likely many more security problems in it as this wasn't written with safety in mind.
   So only use with .zip files you trust.
 - Bugfix: core::string::append(const T* const other, u32 length) now ensures string stays 0-terminated

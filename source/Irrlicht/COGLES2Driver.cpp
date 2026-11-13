@@ -2107,9 +2107,10 @@ COGLES2Driver::~COGLES2Driver()
 		}
 
 		if (vp.getHeight() > 0 && vp.getWidth() > 0)
+		{
 			CacheHandler->setViewport(vp.UpperLeftCorner.X, getCurrentRenderTargetSize().Height - vp.UpperLeftCorner.Y - vp.getHeight(), vp.getWidth(), vp.getHeight());
-
-		ViewPort = vp;
+			ViewPort = vp;
+		}
 	}
 
 
@@ -2266,7 +2267,7 @@ COGLES2Driver::~COGLES2Driver()
 	void COGLES2Driver::OnResize(const core::dimension2d<u32>& size)
 	{
 		CNullDriver::OnResize(size);
-		CacheHandler->setViewport(0, 0, size.Width, size.Height);
+		CacheHandler->setViewport(ViewPort.UpperLeftCorner.X, getCurrentRenderTargetSize().Height - ViewPort.UpperLeftCorner.Y - ViewPort.getHeight(), ViewPort.getWidth(), ViewPort.getHeight());
 		Transformation3DChanged = true;
 	}
 
@@ -2481,6 +2482,7 @@ COGLES2Driver::~COGLES2Driver()
 
 			destRenderTargetSize = renderTarget->getSize();
 
+			ViewPort = core::recti(destRenderTargetSize);
 			CacheHandler->setViewport(0, 0, destRenderTargetSize.Width, destRenderTargetSize.Height);
 		}
 		else
@@ -2489,6 +2491,7 @@ COGLES2Driver::~COGLES2Driver()
 
 			destRenderTargetSize = core::dimension2d<u32>(0, 0);
 
+			ViewPort = core::recti(ScreenSize);
 			CacheHandler->setViewport(0, 0, ScreenSize.Width, ScreenSize.Height);
 		}
 

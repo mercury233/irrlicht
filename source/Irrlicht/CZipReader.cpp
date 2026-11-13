@@ -15,7 +15,6 @@ extern "C" void bz_internal_error(int errorCode)
 #ifdef __IRR_COMPILE_WITH_ZIP_ARCHIVE_LOADER_
 
 #include "CFileList.h"
-#include "CReadFile.h"
 #include "coreutil.h"
 
 #include "IrrCompileConfig.h"
@@ -100,7 +99,7 @@ IFileArchive* CArchiveLoaderZIP::createArchive(io::IReadFile* file, bool ignoreC
 	{
 		file->seek(0);
 
-		u16 sig;
+		u16 sig = 0;
 		file->read(&sig, 2);
 
 #ifdef __BIG_ENDIAN__
@@ -124,7 +123,9 @@ bool CArchiveLoaderZIP::isALoadableFileFormat(io::IReadFile* file) const
 {
 	SZIPFileHeader header;
 
-	file->read( &header.Sig, 4 );
+	if ( file->read( &header.Sig, 4 ) != 4)
+		return false;
+
 #ifdef __BIG_ENDIAN__
 	header.Sig = os::Byteswap::byteswap(header.Sig);
 #endif
@@ -251,7 +252,7 @@ bool CZipReader::scanGZipHeader()
 		if (header.flags & EGZF_COMMENT)
 		{
 			c8 c='a';
-			while (c && File->read(&c, 1)) 
+			while (c && File->read(&c, 1))
 			{}
 		}
 
@@ -561,11 +562,16 @@ IReadFile* CZipReader::createAndOpenFile(u32 index)
 	{
 		os::Printer::log("Reading encrypted file.");
 		u8 salt[16]={0};
-		const u16 saltSize = (((e.header.Sig & 0x00ff0000) >>16)+1)*4;
+		u16 saltSize = (((e.header.Sig & 0x00ff0000) >>16)+1)*4;
+		if ( saltSize > sizeof(salt) )
+		{
+			os::Printer::log("Invalid large salt size");
+			return 0;
+		}
 		File->seek(e.Offset);
 		File->read(salt, saltSize);
-		char pwVerification[2];
-		char pwVerificationFile[2];
+		char pwVerification[2]={0};
+		char pwVerificationFile[2]={0};
 		File->read(pwVerification, 2);
 		fcrypt_ctx zctx; // the encryption context
 		int rc = fcrypt_init(
@@ -582,7 +588,7 @@ IReadFile* CZipReader::createAndOpenFile(u32 index)
 		}
 		if ( saltSize+12u > e.header.DataDescriptor.CompressedSize )
 		{
-			os::Printer::log("Suspicous header");
+			os::Printer::log("Suspicious header, CompressedSize too small");
 			return 0;
 		}
 		decryptedSize= e.header.DataDescriptor.CompressedSize-saltSize-12;
@@ -603,8 +609,8 @@ IReadFile* CZipReader::createAndOpenFile(u32 index)
 			decryptedSize-c,   // how many bytes to decrypt
 			&zctx); // decryption context
 
-		char fileMAC[10];
-		char resMAC[10];
+		char fileMAC[10] = {0};
+		char resMAC[10] = {0};
 		rc = fcrypt_end(
 			(unsigned char*)resMAC, // on return contains the authentication code
 			&zctx); // encryption context

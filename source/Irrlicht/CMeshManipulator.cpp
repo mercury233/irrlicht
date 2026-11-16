@@ -717,9 +717,9 @@ IMesh* CMeshManipulator::createMeshWelded(const IMesh *mesh, f32 tolerance) cons
 
 	core::array<u16> redirects;
 
-	for (u32 b=0; b<mesh->getMeshBufferCount(); ++b)
+	for (u32 m=0; m<mesh->getMeshBufferCount(); ++m)
 	{
-		const IMeshBuffer* const mb = mesh->getMeshBuffer(b);
+		const IMeshBuffer* const mb = mesh->getMeshBuffer(m);
 		const u32 vertexCount = mb->getVertexCount();
 		// reset redirect list
 		redirects.set_used(vertexCount);

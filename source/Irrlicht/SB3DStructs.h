@@ -41,6 +41,7 @@ struct SB3dChunk
 
 struct SB3dTexture
 {
+	SB3dTexture() : Flags(0), Blend(0), Xpos(0.f), Ypos(0.f), Xscale(0.f), Yscale(0.f), Angle(0.f) {}
 	core::stringc TextureName;
 	s32 Flags;
 	s32 Blend;

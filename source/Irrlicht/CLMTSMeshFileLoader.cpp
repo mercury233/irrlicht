@@ -136,12 +136,13 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 	if ( getMeshTextureLoader() )
 		getMeshTextureLoader()->setMeshFile(file);
 
-	u32 i;
-	u32 id;
-
 	// HEADER
 
-	file->read(&Header, sizeof(SLMTSHeader));
+	if ( file->read(&Header, sizeof(SLMTSHeader)) != sizeof(SLMTSHeader) )
+	{
+		os::Printer::log("LMTS ERROR: could not read header", ELL_ERROR);
+		return 0;
+	}
 	if (Header.MagicID == 0x4C4D5354)
 	{
 		FlipEndianess = true;
@@ -166,7 +167,7 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 		file->seek(userSize,true);
 
 	// TEXTURES
-
+	u32 id=0;
 	file->read(&id, sizeof(u32));
 	if (FlipEndianess)
 		id = os::Byteswap::byteswap(id);
@@ -176,16 +177,19 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 	}
 
 	Textures = new SLMTSTextureInfoEntry[Header.TextureCount];
-
-	file->read(Textures, sizeof(SLMTSTextureInfoEntry)*Header.TextureCount);
-	if (FlipEndianess)
+	memset(Textures, 0 , sizeof(SLMTSTextureInfoEntry)*Header.TextureCount);
+	for (u32 i=0; i<Header.TextureCount; ++i )
 	{
-		for (i=0; i<Header.TextureCount; ++i)
+		file->read(&Textures[i], sizeof(SLMTSTextureInfoEntry));
+		Textures[i].Filename[ sizeof(Textures[i].Filename)-1 ] = 0;
+		if (FlipEndianess)
+		{
 			Textures[i].Flags = os::Byteswap::byteswap(Textures[i].Flags);
+		}
 	}
 
 	// SUBSETS
-
+	id = 0;
 	file->read(&id, sizeof(u32));
 	if (FlipEndianess)
 		id = os::Byteswap::byteswap(id);
@@ -197,9 +201,10 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 	}
 
 	Subsets = new SLMTSSubsetInfoEntry[Header.SubsetCount];
+	memset(Subsets, 0, sizeof(SLMTSSubsetInfoEntry)*Header.SubsetCount);
 	const s32 subsetUserSize = Header.SubsetSize - sizeof(SLMTSSubsetInfoEntry);
 
-	for (i=0; i<Header.SubsetCount; ++i)
+	for (u32 i=0; i<Header.SubsetCount; ++i)
 	{
 		file->read(&Subsets[i], sizeof(SLMTSSubsetInfoEntry));
 		if (FlipEndianess)
@@ -214,7 +219,7 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 	}
 
 	// TRIANGLES
-
+	id = 0;
 	file->read(&id, sizeof(u32));
 	if (FlipEndianess)
 		id = os::Byteswap::byteswap(id);
@@ -225,10 +230,12 @@ IAnimatedMesh* CLMTSMeshFileLoader::createMesh(io::IReadFile* file)
 		return 0;
 	}
 
-	Triangles = new SLMTSTriangleDataEntry[(Header.TriangleCount*3)];
+	size_t numTriangleData = Header.TriangleCount*3;
+	Triangles = new SLMTSTriangleDataEntry[numTriangleData];
+	memset(Triangles, 0, sizeof(SLMTSTriangleDataEntry)*numTriangleData);
 	const s32 triUserSize = Header.VertexSize - sizeof(SLMTSTriangleDataEntry);
 
-	for (i=0; i<(Header.TriangleCount*3); ++i)
+	for (size_t i=0; i<numTriangleData; ++i)
 	{
 		file->read(&Triangles[i], sizeof(SLMTSTriangleDataEntry));
 		if (FlipEndianess)

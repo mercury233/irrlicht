@@ -417,12 +417,11 @@ IAnimatedMesh* CLWOMeshFileLoader::createMesh(io::IReadFile* file)
 
 bool CLWOMeshFileLoader::readChunks()
 {
-	s32 lastPos;
-	u32 size;
-	unsigned int uiType;
-	char type[5];
-	type[4]=0;
-	tLWOLayerInfo layer;
+	s32 lastPos = 0;
+	u32 size = 0;
+	unsigned int uiType = 0;
+	char type[5] = {};
+	tLWOLayerInfo layer = {};
 
 	while(File->getPos()<File->getSize())
 	{
@@ -430,6 +429,7 @@ bool CLWOMeshFileLoader::readChunks()
 		//Convert 4-char string to 4-byte integer
 		//Makes it possible to do a switch statement
 		uiType = charsToUInt(type);
+		size = 0;
 		File->read(&size, 4);
 #ifndef __BIG_ENDIAN__
 		size=os::Byteswap::byteswap(size);
@@ -443,8 +443,9 @@ bool CLWOMeshFileLoader::readChunks()
 #ifdef LWO_READER_DEBUG
 					os::Printer::log("LWO loader: loading layer.");
 #endif
-					u16 tmp16;
+					u16 tmp16=0;
 					File->read(&tmp16, 2); // number
+					tmp16 = 0;
 					File->read(&tmp16, 2); // flags
 					size -= 4;
 #ifndef __BIG_ENDIAN__
@@ -460,6 +461,7 @@ bool CLWOMeshFileLoader::readChunks()
 					size -= readString(layer.Name);
 					if (size)
 					{
+						tmp16 = 0;
 						File->read(&tmp16, 2);
 #ifndef __BIG_ENDIAN__
 						tmp16=os::Byteswap::byteswap(tmp16);
@@ -540,8 +542,8 @@ bool CLWOMeshFileLoader::readChunks()
 #ifdef LWO_READER_DEBUG
 					os::Printer::log("LWO loader: loading clips.");
 #endif
-					u32 index;
-					u16 subsize;
+					u32 index=0;
+					u16 subsize=0;
 					File->read(&index, 4);
 #ifndef __BIG_ENDIAN__
 					index=os::Byteswap::byteswap(index);
@@ -618,9 +620,9 @@ bool CLWOMeshFileLoader::readChunks()
 
 void CLWOMeshFileLoader::readObj1(u32 size)
 {
-	u32 pos;
-	u16 numVerts, vertIndex;
-	s16 material;
+	u32 pos=0;
+	u16 numVerts=0, vertIndex=0;
+	s16 material=0;
 	video::S3DVertex vertex;
 	vertex.Color=0xffffffff;
 
@@ -675,7 +677,7 @@ void CLWOMeshFileLoader::readObj1(u32 size)
 void CLWOMeshFileLoader::readVertexMapping(u32 size)
 {
 	char type[5]={0};
-	u16 dimension;
+	u16 dimension=0;
 	core::stringc name;
 	File->read(&type, 4);
 #ifdef LWO_READER_DEBUG
@@ -704,7 +706,7 @@ void CLWOMeshFileLoader::readVertexMapping(u32 size)
 	core::array<u32>& UvPointsArray=UvIndex.getLast();
 	UvPointsArray.reallocate(Points.size());
 
-	u32 index;
+	u32 index=0;
 	core::vector2df tcoord;
 	while (size)
 	{
@@ -729,7 +731,7 @@ void CLWOMeshFileLoader::readVertexMapping(u32 size)
 void CLWOMeshFileLoader::readDiscVertexMapping(u32 size)
 {
 	char type[5]={0};
-	u16 dimension;
+	u16 dimension=0;
 	core::stringc name;
 	File->read(&type, 4);
 #ifdef LWO_READER_DEBUG
@@ -756,8 +758,8 @@ void CLWOMeshFileLoader::readDiscVertexMapping(u32 size)
 	VmCoordsIndex.push_back(core::array<core::vector2df>());
 	core::array<core::vector2df>& VmCoords=VmCoordsIndex.getLast();
 
-	u32 vmpolys;
-	u32 vmpoints;
+	u32 vmpolys=0;
+	u32 vmpoints=0;
 	core::vector2df vmcoords;
 	while (size)
 	{
@@ -784,8 +786,7 @@ void CLWOMeshFileLoader::readDiscVertexMapping(u32 size)
 
 void CLWOMeshFileLoader::readTagMapping(u32 size)
 {
-	char type[5];
-	type[4]=0;
+	char type[5]={};
 	File->read(&type, 4);
 	size -= 4;
 	if ((strncmp(type, "SURF", 4))||(Indices.size()==0))
@@ -796,8 +797,8 @@ void CLWOMeshFileLoader::readTagMapping(u32 size)
 
 	while (size!=0)
 	{
-		u16 tag;
-		u32 polyIndex;
+		u16 tag=0;
+		u32 polyIndex=0;
 		size-=readVX(polyIndex);
 		File->read(&tag, 2);
 #ifndef __BIG_ENDIAN__
@@ -812,8 +813,7 @@ void CLWOMeshFileLoader::readTagMapping(u32 size)
 
 void CLWOMeshFileLoader::readObj2(u32 size)
 {
-	char type[5];
-	type[4]=0;
+	char type[5]= {};
 	File->read(&type, 4);
 	size -= 4;
 	Indices.clear();
@@ -834,7 +834,7 @@ void CLWOMeshFileLoader::readObj2(u32 size)
 
 		size -= 2;
 		Indices.push_back(core::array<u32>());
-		u32 vertIndex;
+		u32 vertIndex=0;
 		core::array<u32>& polyArray = Indices.getLast();
 		polyArray.reallocate(numVerts);
 		for (u16 i=0; i<numVerts; ++i)
@@ -879,12 +879,11 @@ void CLWOMeshFileLoader::readMat(u32 size)
 	u8 currTexture=0;
 	while (size!=0)
 	{
-		char type[5];
-		type[4]=0;
-		u32 uiType;
-		u32 tmp32;
-		u16 subsize, tmp16;
-		f32 tmpf32;
+		char type[5]={};
+		u32 uiType=0;
+		u32 tmp32=0;
+		u16 subsize=0, tmp16=0;
+		f32 tmpf32=0.f;
 		File->read(&type, 4);
 		//Convert 4-char string to 4-byte integer
 		//Makes it possible to do a switch statement
@@ -1742,7 +1741,7 @@ void CLWOMeshFileLoader::readMat(u32 size)
 				{
 					if (FormatVersion==2)
 					{
-						u16 tmp16;
+						u16 tmp16=0;
 						File->read(&tmp16, 2);
 						size -= 2;
 #ifndef __BIG_ENDIAN__
@@ -1761,7 +1760,7 @@ void CLWOMeshFileLoader::readMat(u32 size)
 				break;
 			case charsToUIntD('C','S','Y','S'):
 				{
-					u16 tmp16;
+					u16 tmp16=0;
 					File->read(&tmp16, 2);
 					size -= 2;
 #ifndef __BIG_ENDIAN__
@@ -1912,7 +1911,7 @@ void CLWOMeshFileLoader::readMat(u32 size)
 				os::Printer::log("LWO loader: loading channel map.");
 #endif
 				{
-					u16 index;
+					u16 index=0;
 					File->read(&index, 2);
 #ifndef __BIG_ENDIAN__
 					index=os::Byteswap::byteswap(index);
@@ -1927,7 +1926,7 @@ void CLWOMeshFileLoader::readMat(u32 size)
 				os::Printer::log("LWO loader: loading channel projection type.");
 #endif
 				{
-					u16 index;
+					u16 index=0;
 					File->read(&index, 2);
 #ifndef __BIG_ENDIAN__
 					index=os::Byteswap::byteswap(index);
@@ -1964,7 +1963,7 @@ u32 CLWOMeshFileLoader::readColor(video::SColor& color)
 {
 	if (FormatVersion!=2)
 	{
-		u8 colorComponent;
+		u8 colorComponent=0;
 		File->read(&colorComponent, 1);
 		color.setRed(colorComponent);
 		File->read(&colorComponent, 1);
@@ -1997,7 +1996,7 @@ u32 CLWOMeshFileLoader::readColor(video::SColor& color)
 
 u32 CLWOMeshFileLoader::readString(core::stringc& name, u32 size)
 {
-	c8 c;
+	c8 c=0;
 
 	name="";
 	if (size)
@@ -2006,11 +2005,13 @@ u32 CLWOMeshFileLoader::readString(core::stringc& name, u32 size)
 	while (c)
 	{
 		name.append(c);
+		c = 0;
 		File->read(&c, 1);
 	}
 	// read extra 0 upon odd file position
 	if (File->getPos() & 0x1)
 	{
+		c = 0;
 		File->read(&c, 1);
 		return (name.size()+2);
 	}
@@ -2038,7 +2039,7 @@ u32 CLWOMeshFileLoader::readVec(core::vector3df& vec)
 
 u32 CLWOMeshFileLoader::readVX(u32& num)
 {
-	u16 tmpIndex;
+	u16 tmpIndex=0;
 
 	File->read(&tmpIndex, 2);
 #ifndef __BIG_ENDIAN__
@@ -2047,6 +2048,7 @@ u32 CLWOMeshFileLoader::readVX(u32& num)
 	num=tmpIndex;
 	if (num >= 0xFF00)
 	{
+		tmpIndex = 0;
 		File->read(&tmpIndex, 2);
 #ifndef __BIG_ENDIAN__
 		tmpIndex=os::Byteswap::byteswap(tmpIndex);
@@ -2060,7 +2062,7 @@ u32 CLWOMeshFileLoader::readVX(u32& num)
 
 bool CLWOMeshFileLoader::readFileHeader()
 {
-	u32 Id;
+	u32 Id=0;
 
 	File->read(&Id, 4);
 #ifndef __BIG_ENDIAN__
@@ -2072,6 +2074,7 @@ bool CLWOMeshFileLoader::readFileHeader()
 	//skip the file length
 	File->read(&Id, 4);
 
+	Id=0;
 	File->read(&Id, 4);
 #ifndef __BIG_ENDIAN__
 	Id=os::Byteswap::byteswap(Id);

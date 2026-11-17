@@ -50,7 +50,7 @@ namespace scene
 	{
 		BinaryFileReader(io::IReadFile* pFile) : file(pFile) { }
 
-		size_t readBuffer(void* buffer, s32 len)
+		size_t readBuffer(void* buffer, u32 len)
 		{
 			return file->read(buffer,len);
 		}

@@ -1,4 +1,4 @@
---------------------------
+ï»¿--------------------------
 Changes in 1.9 (not yet released)
 - Fix getViewPort not returning changed viewport values after setting render targets in D3D9 and OpenGL
 - Fix fuzzyCompareImages used in tests ignoring the lower 25% part of the images.
@@ -229,7 +229,7 @@ Changes in 1.9 (not yet released)
 - Materials EMT_REFLECTION_2_LAYER and EMT_TRANSPARENT_REFLECTION_2_LAYER on OpenGL are now same as in D3D9. Before GL used a sphere-map for those instead of reflection.
 - Bugfix: CGUIToolBar automatic placement no longer outside of screen when there are modal screens when creating it.
   Or when there are other window elements going over full window-size.
-  Thanks to Stephen Lynx for the bugreport and to Sérgio Augusto Vianna for writing a test case with a bug example.
+  Thanks to Stephen Lynx for the bugreport and to SÃ©rgio Augusto Vianna for writing a test case with a bug example.
   Changes: a) Never move the toolbar below it's parents lower border. b) No longer check all element-types, but only try to be below other toolbars or menus.
 - Add a normalType parameter to IGeometryCreator::createCylinderMesh
 - Add a normalsUpdate parameter to IMeshManipulator::transform to allow updating the normals with the inverse-transpose of the transformation matrix.
@@ -504,9 +504,9 @@ Changes in 1.9 (not yet released)
 
 --------------------------
 Changes in 1.8.6
-- Harden 3ds loader. It wasn't written with safety in mind, only use with files you trust.
-- Harden npk, pak, wad and tar archive readers.
-- Harden zip reader. Thanks @Lars Müller for reporting some of the problems. 
+- Harden 3ds,b3d,csm, collada, lmts, lwo, md2 loaders. They weren't written with safety in mind, only use with files you trust.
+- Harden npk, pak, wad and tar archive readers. They weren't written with safety in mind, only use with files you trust.
+- Harden zip reader. Thanks @Lars MÃ¼ller for reporting some of the problems. 
   There are likely many more security problems in it as this wasn't written with safety in mind.
   So only use with .zip files you trust.
 - Bugfix: core::string::append(const T* const other, u32 length) now ensures string stays 0-terminated

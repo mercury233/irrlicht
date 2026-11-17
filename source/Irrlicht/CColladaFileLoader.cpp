@@ -1056,7 +1056,7 @@ core::matrix4 CColladaFileLoader::readScaleNode(io::IXMLReaderUTF8* reader)
 	if (reader->isEmptyElement())
 		return mat;
 
-	f32 floats[3];
+	f32 floats[3] = {};
 	readFloatsInsideElement(reader, floats, 3);
 
 	if (FlipAxis)
@@ -1079,7 +1079,7 @@ core::matrix4 CColladaFileLoader::readTranslateNode(io::IXMLReaderUTF8* reader)
 	if (reader->isEmptyElement())
 		return mat;
 
-	f32 floats[3];
+	f32 floats[3] = {};
 	readFloatsInsideElement(reader, floats, 3);
 
 	if (FlipAxis)
@@ -2965,7 +2965,7 @@ core::matrix4 CColladaFileLoader::flipZAxis(const core::matrix4& m)
 	matrix[8] *= -1.f;
 	matrix[9] *= -1.f;
 	matrix[11] *= -1.f;
-	matrix[14] *= -1.f;	
+	matrix[14] *= -1.f;
 
 	return matrix;
 }

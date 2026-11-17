@@ -1378,7 +1378,7 @@ bool C3DSMeshFileLoader::readChunkData(io::IReadFile* file, ChunkData& data)
 	size_t bytesRead = file->read(&data.header, sizeof(ChunkHeader));
 	if ( bytesRead != sizeof(ChunkHeader) )
 	{
-		data.read += bytesRead;
+		data.read += (u32)bytesRead;
 		return false;
 	}
 #ifdef __BIG_ENDIAN__

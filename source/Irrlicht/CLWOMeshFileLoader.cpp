@@ -615,7 +615,7 @@ void CLWOMeshFileLoader::readObj1(u32 size)
 	u32 pos=0;
 	u16 numVerts=0, vertIndex=0;
 	s16 material=0;
-	video::S3DVertex vertex = {};
+	video::S3DVertex vertex;
 	vertex.Color=0xffffffff;
 
 	while (size!=0)

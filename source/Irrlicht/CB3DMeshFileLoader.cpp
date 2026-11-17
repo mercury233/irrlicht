@@ -197,8 +197,8 @@ bool CB3DMeshFileLoader::readChunkNODE(CSkinnedMesh::SJoint *inJoint)
 		SB3dChunkHeader header;
 		if ( B3DFile->read(&header, sizeof(header)) != sizeof(header) )
 		{
-			os::Printer::log("Incomplete chunk header");
-			return false;
+			os::Printer::log("EOF while reading chunk header", irr::ELL_WARNING);
+			return true; // avoid throwing whole file away, just take what we got so far
 		}
 #ifdef __BIG_ENDIAN__
 		header.size = os::Byteswap::byteswap(header.size);
@@ -270,8 +270,8 @@ bool CB3DMeshFileLoader::readChunkMESH(CSkinnedMesh::SJoint *inJoint)
 		SB3dChunkHeader header;
 		if ( B3DFile->read(&header, sizeof(header)) != sizeof(header) )
 		{
-			os::Printer::log("Incomplete chunk header");
-			return false;
+			os::Printer::log("EOF while reading chunk header", irr::ELL_WARNING);
+			return true; // take what we got so far
 		}
 #ifdef __BIG_ENDIAN__
 		header.size = os::Byteswap::byteswap(header.size);

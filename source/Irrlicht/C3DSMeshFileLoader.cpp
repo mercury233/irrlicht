@@ -869,7 +869,10 @@ bool C3DSMeshFileLoader::readChunk(io::IReadFile* file, ChunkData* parent)
 	{
 		ChunkData data;
 		if (!readChunkData(file, data) )
-			return false;
+		{
+			os::Printer::log("3ds file early EOF", ELL_WARNING);
+			break; // not returning false as it seems to happen with some 3ds files, so we just return what we got
+		}
 
 		switch(data.header.id)
 		{
@@ -1395,8 +1398,12 @@ void C3DSMeshFileLoader::readVertices(io::IReadFile* file, ChunkData& data)
 
 bool C3DSMeshFileLoader::readChunkData(io::IReadFile* file, ChunkData& data)
 {
-	if ( file->read(&data.header, sizeof(ChunkHeader)) != sizeof(ChunkHeader) )
+	size_t bytesRead = file->read(&data.header, sizeof(ChunkHeader));
+	if ( bytesRead != sizeof(ChunkHeader) )
+	{
+		data.read += bytesRead;
 		return false;
+	}
 #ifdef __BIG_ENDIAN__
 	data.header.id = os::Byteswap::byteswap(data.header.id);
 	data.header.length = os::Byteswap::byteswap(data.header.length);

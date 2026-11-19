@@ -296,7 +296,7 @@ void CD3D9HLSLMaterialRenderer::setPixelShaderConstant(const f32* data, s32 star
 {
 	// TODO: Not sure if setting constants which are not bound to the shader in hlsl
 	// I mainly kept this here so it works same as in Irrlicht 1.8 and it probably won't hurt
-	static_cast<CD3D9Driver*>(Driver)->setPixelShaderConstant(data, startRegister, constantAmount);
+	Driver->setPixelShaderConstant(data, startRegister, constantAmount);
 }
 
 bool CD3D9HLSLMaterialRenderer::setVertexShaderConstant(s32 index, const f32* floats, int count)

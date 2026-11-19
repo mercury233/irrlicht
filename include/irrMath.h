@@ -11,6 +11,7 @@
 #include <float.h>
 #include <stdlib.h> // for abs() etc.
 #include <limits.h> // For INT_MAX / UINT_MAX
+#include <string.h> // for memset, memcpy
 
 #if defined(_IRR_SOLARIS_PLATFORM_) || defined(__BORLANDC__) || defined (__BCPLUSPLUS__) || defined (_WIN32_WCE)
 	#define sqrtf(X) (irr::f32)sqrt((irr::f64)(X))
@@ -263,40 +264,33 @@ namespace core
 		return	(maxMagnitude*factor + maxi) == (maxMagnitude*factor + mini); // MAD Wise
 	}
 
-	union FloatIntUnion32
-	{
-		FloatIntUnion32(float f1 = 0.0f) : f(f1) {}
-		// Portable sign-extraction
-		bool sign() const { return (i >> 31) != 0; }
-
-		irr::s32 i;
-		irr::f32 f;
-	};
-
 	//! We compare the difference in ULP's (spacing between floating-point numbers, aka ULP=1 means there exists no float between).
 	//\result true when numbers have a ULP <= maxUlpDiff AND have the same sign.
 	inline bool equalsByUlp(f32 a, f32 b, int maxUlpDiff)
 	{
-		// Based on the ideas and code from Bruce Dawson on
+		// Based on article and code from Bruce Dawson here:
 		// http://www.altdevblogaday.com/2012/02/22/comparing-floating-point-numbers-2012-edition/
 		// When floats are interpreted as integers the two nearest possible float numbers differ just
 		// by one integer number. Also works the other way round, an integer of 1 interpreted as float
 		// is for example the smallest possible float number.
+		// Code is a bit different than in the link as we use memcpy instead of unions to avoid 
+		// some undefined behavior (reading from non active union member).
 
-		const FloatIntUnion32 fa(a);
-		const FloatIntUnion32 fb(b);
+		s32 ia, ib;
+		memcpy(&ia, &a, sizeof(s32));
+		memcpy(&ib, &b, sizeof(s32));
 
 		// Different signs, we could maybe get difference to 0, but so close to 0 using epsilons is better.
-		if ( fa.sign() != fb.sign() )
+		if ( ((ia >> 31) != 0)  != ((ib >> 31) != 0) )
 		{
 			// Check for equality to make sure +0==-0
-			if (fa.i == fb.i)
+			if (ia == ib)
 				return true;
 			return false;
 		}
 
 		// Find the difference in ULPs.
-		const int ulpsDiff = abs_(fa.i- fb.i);
+		const int ulpsDiff = abs_(ia-ib);
 		if (ulpsDiff <= maxUlpDiff)
 			return true;
 

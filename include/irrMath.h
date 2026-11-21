@@ -41,6 +41,26 @@ namespace irr
 namespace core
 {
 
+	//! Integer representation of a floating-point value.
+	// Type-punning with numbers (no variables) as input
+#ifdef IRRLICHT_FAST_MATH
+	#define IR(x)			((u32&)(x))
+#else
+	inline u32 IR(f32 x)  { u32 u; memcpy(&u, &x, sizeof(u)); return u; }
+	inline s32 IRs(f32 x) { s32 s; memcpy(&s, &x, sizeof(s)); return s; }
+#endif
+
+	//! Absolute integer representation of a floating-point value
+	inline u32 AIR(f32 x) { return IR(x)&0x7fffffff; }
+
+	//! Floating-point representation of an integer value.
+#ifdef IRRLICHT_FAST_MATH
+	#define FR(x)			((f32&)(x))
+#else
+	inline f32 FR(u32 x) { f32 f; memcpy(&f, &x, sizeof(f)); return f; }
+	inline f32 FR(s32 x) { f32 f; memcpy(&f, &x, sizeof(f)); return f; }
+#endif
+
 	//! Rounding error constant often used when comparing f32 values.
 
 	const s32 ROUNDING_ERROR_S32 = 0;
@@ -276,9 +296,8 @@ namespace core
 		// Code is a bit different than in the link as we use memcpy instead of unions to avoid 
 		// some undefined behavior (reading from non active union member).
 
-		s32 ia, ib;
-		memcpy(&ia, &a, sizeof(s32));
-		memcpy(&ib, &b, sizeof(s32));
+		s32 ia = IRs(a);
+		s32 ib = IRs(b);
 
 		// Different signs, we could maybe get difference to 0, but so close to 0 using epsilons is better.
 		if ( ((ia >> 31) != 0)  != ((ib >> 31) != 0) )
@@ -365,35 +384,10 @@ namespace core
 		in general: number = (sign ? -1:1) * 2^(exponent) * 1.(mantissa bits)
 	*/
 
-	typedef union { u32 u; s32 s; f32 f; } inttofloat;
-
-	#define F32_AS_S32(f)		(*((s32 *) &(f)))
-	#define F32_AS_U32(f)		(*((u32 *) &(f)))
-	#define F32_AS_U32_POINTER(f)	( ((u32 *) &(f)))
-
 	#define F32_VALUE_0		0x00000000
 	#define F32_VALUE_1		0x3f800000
 	#define F32_SIGN_BIT		0x80000000U
 	#define F32_EXPON_MANTISSA	0x7FFFFFFFU
-
-	//! code is taken from IceFPU
-	//! Integer representation of a floating-point value.
-#ifdef IRRLICHT_FAST_MATH
-	#define IR(x)			((u32&)(x))
-#else
-	inline u32 IR(f32 x) {inttofloat tmp; tmp.f=x; return tmp.u;}
-#endif
-
-	//! Absolute integer representation of a floating-point value
-	#define AIR(x)			(IR(x)&0x7fffffff)
-
-	//! Floating-point representation of an integer value.
-#ifdef IRRLICHT_FAST_MATH
-	#define FR(x)			((f32&)(x))
-#else
-	inline f32 FR(u32 x) {inttofloat tmp; tmp.u=x; return tmp.f;}
-	inline f32 FR(s32 x) {inttofloat tmp; tmp.s=x; return tmp.f;}
-#endif
 
 	//! integer representation of 1.0
 	#define IEEE_1_0		0x3f800000
@@ -401,6 +395,12 @@ namespace core
 	#define IEEE_255_0		0x437f0000
 
 #ifdef IRRLICHT_FAST_MATH
+	// Type-punning with variables as input
+	// Usually works, but strictly seen those are using undefined behavior 
+	#define F32_AS_S32(f)		(*((s32 *) &(f)))
+	#define F32_AS_U32(f)		(*((u32 *) &(f)))
+	#define F32_AS_U32_POINTER(f)	( ((u32 *) &(f)))
+
 	#define	F32_LOWER_0(f)		(F32_AS_U32(f) >  F32_SIGN_BIT)
 	#define	F32_LOWER_EQUAL_0(f)	(F32_AS_S32(f) <= F32_VALUE_0)
 	#define	F32_GREATER_0(f)	(F32_AS_S32(f) >  F32_VALUE_0)

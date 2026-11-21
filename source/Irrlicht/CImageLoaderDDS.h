@@ -10,6 +10,7 @@
 #if defined(_IRR_COMPILE_WITH_DDS_LOADER_) || defined(_IRR_COMPILE_WITH_DDS_DECODER_LOADER_)
 
 #include "IImageLoader.h"
+#include "os.h"
 
 namespace irr
 {
@@ -106,16 +107,6 @@ struct ddsColor
 // Default alignment
 #include "irrunpack.h"
 
-
-/* endian tomfoolery */
-typedef union
-{
-	f32	f;
-	c8	c[ 4 ];
-}
-floatSwapUnion;
-
-
 #ifndef __BIG_ENDIAN__
 #ifdef _SGI_SOURCE
 #define	__BIG_ENDIAN__
@@ -125,7 +116,7 @@ floatSwapUnion;
 
 #ifdef __BIG_ENDIAN__
 
-	s32   DDSBigLong( s32 src ) { return src; }
+	s32 DDSBigLong ( s32 src ) { return src; }
 	s16 DDSBigShort( s16 src ) { return src; }
 	f32 DDSBigFloat( f32 src ) { return src; }
 
@@ -145,18 +136,12 @@ floatSwapUnion;
 
 	f32 DDSLittleFloat( f32 src )
 	{
-		floatSwapUnion in,out;
-		in.f = src;
-		out.c[ 0 ] = in.c[ 3 ];
-		out.c[ 1 ] = in.c[ 2 ];
-		out.c[ 2 ] = in.c[ 1 ];
-		out.c[ 3 ] = in.c[ 0 ];
-		return out.f;
+		return os::Byteswap::byteswap(src);
 	}
 
 #else /*__BIG_ENDIAN__*/
 
-	s32   DDSLittleLong( s32 src ) { return src; }
+	s32 DDSLittleLong ( s32 src ) { return src; }
 	s16 DDSLittleShort( s16 src ) { return src; }
 	f32 DDSLittleFloat( f32 src ) { return src; }
 
@@ -176,13 +161,7 @@ floatSwapUnion;
 
 	f32 DDSBigFloat( f32 src )
 	{
-		floatSwapUnion in,out;
-		in.f = src;
-		out.c[ 0 ] = in.c[ 3 ];
-		out.c[ 1 ] = in.c[ 2 ];
-		out.c[ 2 ] = in.c[ 1 ];
-		out.c[ 3 ] = in.c[ 0 ];
-		return out.f;
+		return os::Byteswap::byteswap(src);
 	}
 
 #endif /*__BIG_ENDIAN__*/

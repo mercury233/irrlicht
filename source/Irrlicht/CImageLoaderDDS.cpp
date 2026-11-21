@@ -17,7 +17,6 @@
 #if defined(_IRR_COMPILE_WITH_DDS_LOADER_) || defined(_IRR_COMPILE_WITH_DDS_DECODER_LOADER_)
 
 #include "IReadFile.h"
-#include "os.h"
 #include "CImage.h"
 
 // Header flag values

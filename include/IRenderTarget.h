@@ -41,7 +41,7 @@ namespace video
 			unsigned int FramebufferName;	// GLuint: Name of the framebuffer object name for the render target
 		};
 
-		union // union as more types my be useful in future (same as in similar exposed data structures)
+		union // union as more types may be useful in future (same as in similar exposed data structures)
 		{
 			SOpenGL OpenGL;
 		};

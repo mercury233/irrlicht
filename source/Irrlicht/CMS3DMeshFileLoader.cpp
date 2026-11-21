@@ -114,19 +114,18 @@ struct MS3DVertexWeights
 // Get float encoded in little endian in  way not causing troubles when floats have to be memory aligned.
 static inline float get_unaligned_le_float(const u8 *ptr)
 {
-    union {
-        u8 u[4];
-        float f;
-    } tmp;
 #ifdef __BIG_ENDIAN__
-    tmp.u[0] = ptr[3];
-    tmp.u[1] = ptr[2];
-    tmp.u[2] = ptr[1];
-    tmp.u[3] = ptr[0];
+	u8 u[4];
+    u[0] = ptr[3];
+    u[1] = ptr[2];
+    u[2] = ptr[1];
+    u[3] = ptr[0];
+	float f;
+	memcpy(&f, &u[0], sizeof(f));
+    return f;
 #else
-    tmp.f = *(const float*)ptr;
+    return *(const float*)ptr;
 #endif
-    return tmp.f;
 }
 
 

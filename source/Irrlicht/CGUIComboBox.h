@@ -20,7 +20,7 @@ namespace gui
 	class IGUIButton;
 	class IGUIListBox;
 
-	//! Single line edit box for editing simple text.
+	//! Combobox widget
 	class CGUIComboBox : public IGUIComboBox
 	{
 	public:

@@ -269,6 +269,7 @@ namespace gui
 	};
 
 	//! Customizable symbols for GUI
+	// Note: Some icons were just for other people, but are not used inside Irrlicht
 	enum EGUI_DEFAULT_ICON
 	{
 		//! maximize window button
@@ -279,7 +280,7 @@ namespace gui
 		EGDI_WINDOW_CLOSE,
 		//! minimize window button
 		EGDI_WINDOW_MINIMIZE,
-		//! resize icon for bottom right corner of a window
+		//! resize icon for bottom right corner of a window (only used in gui editor)
 		EGDI_WINDOW_RESIZE,
 		//! scroll bar up button
 		EGDI_CURSOR_UP,
@@ -289,30 +290,29 @@ namespace gui
 		EGDI_CURSOR_LEFT,
 		//! scroll bar right button
 		EGDI_CURSOR_RIGHT,
-		//! icon for menu children
+		//! icon for menu children (unused by Irrlicht)
 		EGDI_MENU_MORE,
 		//! tick for checkbox
 		EGDI_CHECK_BOX_CHECKED,
-		//! down arrow for dropdown menus
+		//! down arrow for dropdown menus (unused by Irrlicht)
 		EGDI_DROP_DOWN,
 		//! smaller up arrow
 		EGDI_SMALL_CURSOR_UP,
 		//! smaller down arrow
 		EGDI_SMALL_CURSOR_DOWN,
-		//! selection dot in a radio button
+		//! selection dot in a radio button (unused by Irrlicht)
 		EGDI_RADIO_BUTTON_CHECKED,
-		//! << icon indicating there is more content to the left
+		//! << icon indicating there is more content to the left (unused by Irrlicht)
 		EGDI_MORE_LEFT,
-		//! >> icon indicating that there is more content to the right
+		//! >> icon indicating that there is more content to the right (unused by Irrlicht)
 		EGDI_MORE_RIGHT,
-		//! icon indicating that there is more content above
+		//! icon indicating that there is more content above (unused by Irrlicht)
 		EGDI_MORE_UP,
-		//! icon indicating that there is more content below
+		//! icon indicating that there is more content below (unused by Irrlicht)
 		EGDI_MORE_DOWN,
-		//! plus icon for trees
+		//! plus icon for trees (unused by Irrlicht)
 		EGDI_EXPAND,
-
-		//! minus icon for trees
+		//! minus icon for trees (unused by Irrlicht)
 		EGDI_COLLAPSE,
 		//! file icon for file selection
 		EGDI_FILE,

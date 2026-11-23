@@ -294,7 +294,7 @@ namespace gui
 		EGDI_MENU_MORE,
 		//! tick for checkbox
 		EGDI_CHECK_BOX_CHECKED,
-		//! down arrow for dropdown menus (unused by Irrlicht)
+		//! down arrow for dropdown menu in combobox
 		EGDI_DROP_DOWN,
 		//! smaller up arrow
 		EGDI_SMALL_CURSOR_UP,

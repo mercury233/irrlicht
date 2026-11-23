@@ -35,8 +35,8 @@ CGUIComboBox::CGUIComboBox(IGUIEnvironment* environment, IGUIElement* parent,
 	if (skin && skin->getSpriteBank())
 	{
 		ListButton->setSpriteBank(skin->getSpriteBank());
-		ListButton->setSprite(EGBS_BUTTON_UP, skin->getIcon(EGDI_CURSOR_DOWN), skin->getColor(EGDC_WINDOW_SYMBOL));
-		ListButton->setSprite(EGBS_BUTTON_DOWN, skin->getIcon(EGDI_CURSOR_DOWN), skin->getColor(EGDC_WINDOW_SYMBOL));
+		ListButton->setSprite(EGBS_BUTTON_UP, skin->getIcon(EGDI_DROP_DOWN), skin->getColor(EGDC_WINDOW_SYMBOL));
+		ListButton->setSprite(EGBS_BUTTON_DOWN, skin->getIcon(EGDI_DROP_DOWN), skin->getColor(EGDC_WINDOW_SYMBOL));
 	}
 	ListButton->setAlignment(EGUIA_LOWERRIGHT, EGUIA_LOWERRIGHT, EGUIA_UPPERLEFT, EGUIA_LOWERRIGHT);
 	ListButton->setSubElement(true);
@@ -367,16 +367,16 @@ void CGUIComboBox::updateListButtonWidth(s32 width)
 	if (ListButton->getRelativePosition().getWidth() != width)
 	{
 		core::rect<s32> r;
-		r.UpperLeftCorner.X = RelativeRect.getWidth() - width - 2;
-		r.LowerRightCorner.X = RelativeRect.getWidth() - 2;
-		r.UpperLeftCorner.Y = 2;
-		r.LowerRightCorner.Y = RelativeRect.getHeight() - 2;
+		r.UpperLeftCorner.X = RelativeRect.getWidth() - width;
+		r.LowerRightCorner.X = RelativeRect.getWidth();
+		r.UpperLeftCorner.Y = 1;
+		r.LowerRightCorner.Y = RelativeRect.getHeight() - 1;
 		ListButton->setRelativePosition(r);
 
-		r.UpperLeftCorner.X = 2;
-		r.UpperLeftCorner.Y = 2;
-		r.LowerRightCorner.X = RelativeRect.getWidth() - (width + 2);
-		r.LowerRightCorner.Y = RelativeRect.getHeight() - 2;
+		r.UpperLeftCorner.X = 1;
+		r.UpperLeftCorner.Y = 1;
+		r.LowerRightCorner.X = RelativeRect.getWidth() - (width);
+		r.LowerRightCorner.Y = RelativeRect.getHeight() - 1;
 		SelectedText->setRelativePosition(r);
 	}
 }
@@ -419,8 +419,8 @@ void CGUIComboBox::draw()
 		SelectedText->setDrawBackground(false);
 		SelectedText->setOverrideColor(skin->getColor(EGDC_GRAY_TEXT));
 	}
-	ListButton->setSprite(EGBS_BUTTON_UP, skin->getIcon(EGDI_CURSOR_DOWN), skin->getColor(isEnabled() ? EGDC_WINDOW_SYMBOL : EGDC_GRAY_WINDOW_SYMBOL));
-	ListButton->setSprite(EGBS_BUTTON_DOWN, skin->getIcon(EGDI_CURSOR_DOWN), skin->getColor(isEnabled() ? EGDC_WINDOW_SYMBOL : EGDC_GRAY_WINDOW_SYMBOL));
+	ListButton->setSprite(EGBS_BUTTON_UP, skin->getIcon(EGDI_DROP_DOWN), skin->getColor(isEnabled() ? EGDC_WINDOW_SYMBOL : EGDC_GRAY_WINDOW_SYMBOL));
+	ListButton->setSprite(EGBS_BUTTON_DOWN, skin->getIcon(EGDI_DROP_DOWN), skin->getColor(isEnabled() ? EGDC_WINDOW_SYMBOL : EGDC_GRAY_WINDOW_SYMBOL));
 
 
 	core::rect<s32> frameRect(AbsoluteRect);

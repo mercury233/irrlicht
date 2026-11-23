@@ -145,7 +145,7 @@ CGUISkin::CGUISkin(EGUI_SKIN_TYPE type, video::IVideoDriver* driver)
 	Icons[EGDI_CURSOR_RIGHT] = 232;
 	Icons[EGDI_MENU_MORE] = 232;
 	Icons[EGDI_CHECK_BOX_CHECKED] = 233;
-	Icons[EGDI_DROP_DOWN] = 234;
+	Icons[EGDI_DROP_DOWN] = 234;	// 234 drop-down in current font bit ugly - SMALL_CURSOR_DOWN or CURSOR_DOWN both better
 	Icons[EGDI_SMALL_CURSOR_UP] = 235;
 	Icons[EGDI_SMALL_CURSOR_DOWN] = 236;
 	Icons[EGDI_RADIO_BUTTON_CHECKED] = 237;

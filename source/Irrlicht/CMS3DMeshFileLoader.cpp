@@ -1,4 +1,5 @@
 // Copyright (C) 2002-2012 Nikolaus Gebhardt
+// 2019 additional alignment and big_endian fixes by Corto and Salas00
 // This file is part of the "Irrlicht Engine".
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 
@@ -31,14 +32,23 @@ struct MS3DHeader
 	int Version;
 } PACK_STRUCT;
 
+// Note: Pad bytes are to ensure floats are memory aligned to start at multiples of 4 bytes
+//       which is necessary on some (little endian) platforms
+//       dataPtr() is used to find the start of the real data when where is padding at the front
+
 // Vertex information
 struct MS3DVertex
 {
+	void* dataPtr() { return &Flags; }
+	u8 pad1[3];
 	u8 Flags;
 	float Vertex[3];
 	char BoneID;
 	u8 RefCount;
+	u8 pad2[2];
 } PACK_STRUCT;
+
+#define MS3DVERTEX_NUM_PAD_BYTES 5
 
 // Triangle information
 struct MS3DTriangle
@@ -49,7 +59,10 @@ struct MS3DTriangle
 	float S[3], T[3];
 	u8 SmoothingGroup;
 	u8 GroupIndex;
+	u8 pad1[2];
 } PACK_STRUCT;
+
+#define MS3DTRIANGLE_NUM_PAD_BYTES 2
 
 // Material information
 struct MS3DMaterial
@@ -64,11 +77,16 @@ struct MS3DMaterial
     u8 Mode;	// 0, 1, 2 is unused now
     char Texture[128];
     char Alphamap[128];
+    u8 pad1[3];
 } PACK_STRUCT;
+
+#define MS3DMATERIAL_NUM_PAD_BYTES 3
 
 // Joint information
 struct MS3DJoint
 {
+	void* dataPtr() { return &Flags; }
+	u8 pad[3];
 	u8 Flags;
 	char Name[32];
 	char ParentName[32];
@@ -77,6 +95,8 @@ struct MS3DJoint
 	u16 NumRotationKeyframes;
 	u16 NumTranslationKeyframes;
 } PACK_STRUCT;
+
+#define MS3DJOINT_NUM_PAD_BYTES 3
 
 // Keyframe data
 struct MS3DKeyframe
@@ -96,6 +116,24 @@ struct MS3DVertexWeights
 
 // Default alignment
 #include "irrunpack.h"
+
+// Get float encoded in little endian in  way not causing troubles when floats have to be memory aligned.
+static inline float get_unaligned_le_float(const u8 *ptr)
+{
+#ifdef __BIG_ENDIAN__
+	u8 u[4];
+    u[0] = ptr[3];
+    u[1] = ptr[2];
+    u[2] = ptr[1];
+    u[3] = ptr[0];
+	float f;
+	memcpy(&f, &u[0], sizeof(f));
+    return f;
+#else
+    return *(const float*)ptr;
+#endif
+}
+
 
 struct SGroup
 {
@@ -169,8 +207,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 	// read header
 
-	const u8 *pPtr = (u8*)((void*)buffer);
-	MS3DHeader *pHeader = (MS3DHeader*)pPtr;
+	const u8 *pPtr = buffer;
+	MS3DHeader *pHeader = (MS3DHeader*)buffer;
 	pPtr += sizeof(MS3DHeader);
 
 	if ( strncmp( pHeader->ID, "MS3D000000", 10 ) != 0 )
@@ -196,24 +234,26 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	// get pointers to data
 
 	// vertices
-	u16 numVertices = *(u16*)pPtr;
+	u16 numVertices = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numVertices = os::Byteswap::byteswap(numVertices);
 #endif
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 	os::Printer::log("Load vertices", core::stringc(numVertices).c_str());
 #endif
+
 	pPtr += sizeof(u16);
-	MS3DVertex *vertices = (MS3DVertex*)pPtr;
-	pPtr += sizeof(MS3DVertex) * numVertices;
-	if (pPtr > buffer+fileSize)
+	if (pPtr + ((sizeof(MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES) * numVertices) > buffer+fileSize)
 	{
 		delete [] buffer;
-		os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 		return false;
 	}
+	MS3DVertex *vertices = new MS3DVertex[numVertices];
 	for (u16 tmp=0; tmp<numVertices; ++tmp)
 	{
+		//printf("&vertices[tmp].Vertex[0] = %p (%d)\n", &vertices[tmp].Vertex[0], (int)((long long)(&vertices[tmp].Vertex[0]) % 4));
+		memcpy(vertices[tmp].dataPtr(), pPtr, sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		vertices[tmp].Vertex[0] = os::Byteswap::byteswap(vertices[tmp].Vertex[0]);
 		vertices[tmp].Vertex[1] = os::Byteswap::byteswap(vertices[tmp].Vertex[1]);
@@ -221,10 +261,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 #else
 		vertices[tmp].Vertex[2] = -vertices[tmp].Vertex[2];
 #endif
+		// Go to the next vertex structure
+		pPtr += sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES;
 	}
 
 	// triangles
-	u16 numTriangles = *(u16*)pPtr;
+	u16 numTriangles = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numTriangles = os::Byteswap::byteswap(numTriangles);
 #endif
@@ -232,16 +274,17 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	os::Printer::log("Load Triangles", core::stringc(numTriangles).c_str());
 #endif
 	pPtr += sizeof(u16);
-	MS3DTriangle *triangles = (MS3DTriangle*)pPtr;
-	pPtr += sizeof(MS3DTriangle) * numTriangles;
-	if (pPtr > buffer+fileSize)
+	if (pPtr + ((sizeof(MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES) * numTriangles) > buffer+fileSize)
 	{
 		delete [] buffer;
-		os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+		delete [] vertices;
+		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 		return false;
 	}
+	MS3DTriangle *triangles = new MS3DTriangle[numTriangles];
 	for (u16 tmp=0; tmp<numTriangles; ++tmp)
 	{
+		memcpy(&triangles[tmp], pPtr, sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		triangles[tmp].Flags = os::Byteswap::byteswap(triangles[tmp].Flags);
 		for (u16 j=0; j<3; ++j)
@@ -258,10 +301,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		triangles[tmp].VertexNormals[1][2] = -triangles[tmp].VertexNormals[1][2];
 		triangles[tmp].VertexNormals[2][2] = -triangles[tmp].VertexNormals[2][2];
 #endif
+		// Go to the next triangle structure
+		pPtr += sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES;
 	}
 
 	// groups
-	u16 numGroups = *(u16*)pPtr;
+	u16 numGroups = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numGroups = os::Byteswap::byteswap(numGroups);
 #endif
@@ -284,7 +329,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		grp.Name = ((const c8*) pPtr) + 1;
 
 		pPtr += 33; // name and 1 byte flags
-		u16 triangleCount = *(u16*)pPtr;
+		u16 triangleCount = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 		triangleCount = os::Byteswap::byteswap(triangleCount);
 #endif
@@ -297,12 +342,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 #ifdef __BIG_ENDIAN__
 			grp.VertexIds.push_back(os::Byteswap::byteswap(*(u16*)pPtr));
 #else
-			grp.VertexIds.push_back(*(u16*)pPtr);
+			grp.VertexIds.push_back(*(const u16*)pPtr);
 #endif
 			pPtr += sizeof (u16);
 		}
 
-		grp.MaterialIdx = *(u8*)pPtr;
+		grp.MaterialIdx = *(const u8*)pPtr;
 		if (grp.MaterialIdx == 255)
 			grp.MaterialIdx = 0;
 
@@ -310,13 +355,15 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		if (pPtr > buffer+fileSize)
 		{
 			delete [] buffer;
-			os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+			delete [] vertices;
+			delete [] triangles;
+			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 			return false;
 		}
 	}
 
 	// load materials
-	u16 numMaterials = *(u16*)pPtr;
+	u16 numMaterials = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numMaterials = os::Byteswap::byteswap(numMaterials);
 #endif
@@ -331,26 +378,29 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		AnimatedMesh->addMeshBuffer();
 	}
 
+	MS3DMaterial material = {};
 	for (i=0; i<numMaterials; ++i)
 	{
-		MS3DMaterial *material = (MS3DMaterial*)pPtr;
+		memcpy(&material, pPtr, sizeof(struct MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		for (u16 j=0; j<4; ++j)
-			material->Ambient[j] = os::Byteswap::byteswap(material->Ambient[j]);
+			material.Ambient[j] = os::Byteswap::byteswap(material.Ambient[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Diffuse[j] = os::Byteswap::byteswap(material->Diffuse[j]);
+			material.Diffuse[j] = os::Byteswap::byteswap(material.Diffuse[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Specular[j] = os::Byteswap::byteswap(material->Specular[j]);
+			material.Specular[j] = os::Byteswap::byteswap(material.Specular[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Emissive[j] = os::Byteswap::byteswap(material->Emissive[j]);
-		material->Shininess = os::Byteswap::byteswap(material->Shininess);
-		material->Transparency = os::Byteswap::byteswap(material->Transparency);
+			material.Emissive[j] = os::Byteswap::byteswap(material.Emissive[j]);
+		material.Shininess = os::Byteswap::byteswap(material.Shininess);
+		material.Transparency = os::Byteswap::byteswap(material.Transparency);
 #endif
-		pPtr += sizeof(MS3DMaterial);
+		pPtr += (sizeof(MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
 		if (pPtr > buffer+fileSize)
 		{
 			delete [] buffer;
-			os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+			delete [] vertices;
+			delete [] triangles;
+			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 			return false;
 		}
 
@@ -358,20 +408,20 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 		tmpBuffer->Material.MaterialType = video::EMT_SOLID;
 
-		tmpBuffer->Material.AmbientColor = video::SColorf(material->Ambient[0], material->Ambient[1], material->Ambient[2], material->Ambient[3]).toSColor ();
-		tmpBuffer->Material.DiffuseColor = video::SColorf(material->Diffuse[0], material->Diffuse[1], material->Diffuse[2], material->Diffuse[3]).toSColor ();
-		tmpBuffer->Material.EmissiveColor = video::SColorf(material->Emissive[0], material->Emissive[1], material->Emissive[2], material->Emissive[3]).toSColor ();
-		tmpBuffer->Material.SpecularColor = video::SColorf(material->Specular[0], material->Specular[1], material->Specular[2], material->Specular[3]).toSColor ();
-		tmpBuffer->Material.Shininess = material->Shininess;
+		tmpBuffer->Material.AmbientColor = video::SColorf(material.Ambient[0], material.Ambient[1], material.Ambient[2], material.Ambient[3]).toSColor ();
+		tmpBuffer->Material.DiffuseColor = video::SColorf(material.Diffuse[0], material.Diffuse[1], material.Diffuse[2], material.Diffuse[3]).toSColor ();
+		tmpBuffer->Material.EmissiveColor = video::SColorf(material.Emissive[0], material.Emissive[1], material.Emissive[2], material.Emissive[3]).toSColor ();
+		tmpBuffer->Material.SpecularColor = video::SColorf(material.Specular[0], material.Specular[1], material.Specular[2], material.Specular[3]).toSColor ();
+		tmpBuffer->Material.Shininess = material.Shininess;
 
-		core::stringc TexturePath(material->Texture);
+		core::stringc TexturePath(material.Texture);
 		if (TexturePath.trim()!="")
 		{
 			TexturePath=stripPathFromString(file->getFileName(),true) + stripPathFromString(TexturePath,false);
 			tmpBuffer->Material.setTexture(0, Driver->getTexture(TexturePath));
 		}
 
-		core::stringc AlphamapPath=(const c8*)material->Alphamap;
+		core::stringc AlphamapPath=(const c8*)material.Alphamap;
 		if (AlphamapPath.trim()!="")
 		{
 			AlphamapPath=stripPathFromString(file->getFileName(),true) + stripPathFromString(AlphamapPath,false);
@@ -380,10 +430,10 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	}
 
 	// animation time
-	f32 framesPerSecond = *(float*)pPtr;
-#ifdef __BIG_ENDIAN__
-	framesPerSecond = os::Byteswap::byteswap(framesPerSecond);
-#endif
+
+
+	f32 framesPerSecond = get_unaligned_le_float(pPtr);
+
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 	os::Printer::log("FPS", core::stringc(framesPerSecond).c_str());
 #endif
@@ -400,7 +450,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 #endif
 	pPtr += sizeof(int);
 
-	u16 jointCount = *(u16*)pPtr;
+	u16 jointCount = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	jointCount = os::Byteswap::byteswap(jointCount);
 #endif
@@ -411,7 +461,9 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	if (pPtr > buffer+fileSize)
 	{
 		delete [] buffer;
-		os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+		delete [] vertices;
+		delete [] triangles;
+		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 		return false;
 	}
 
@@ -422,34 +474,39 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	for (i=0; i<jointCount; ++i)
 	{
 		u32 j;
-		MS3DJoint *pJoint = (MS3DJoint*)pPtr;
+		MS3DJoint jointMS3D = {};
+		//printf("&jointMS3D.Rotation[0] = %p (%d)\n", &jointMS3D.Rotation[0], (int)((long long)(&jointMS3D.Rotation[0]) % 4));
+		memcpy(jointMS3D.dataPtr(), pPtr, sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES);
+
 #ifdef __BIG_ENDIAN__
 		for (j=0; j<3; ++j)
-			pJoint->Rotation[j] = os::Byteswap::byteswap(pJoint->Rotation[j]);
+			jointMS3D.Rotation[j] = os::Byteswap::byteswap(jointMS3D.Rotation[j]);
 		for (j=0; j<3; ++j)
-			pJoint->Translation[j] = os::Byteswap::byteswap(pJoint->Translation[j]);
-		pJoint->NumRotationKeyframes= os::Byteswap::byteswap(pJoint->NumRotationKeyframes);
-		pJoint->NumTranslationKeyframes = os::Byteswap::byteswap(pJoint->NumTranslationKeyframes);
+			jointMS3D.Translation[j] = os::Byteswap::byteswap(jointMS3D.Translation[j]);
+		jointMS3D.NumRotationKeyframes= os::Byteswap::byteswap(jointMS3D.NumRotationKeyframes);
+		jointMS3D.NumTranslationKeyframes = os::Byteswap::byteswap(jointMS3D.NumTranslationKeyframes);
 #endif
-		pPtr += sizeof(MS3DJoint);
+		pPtr = pPtr + sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES;
 		if (pPtr > buffer+fileSize)
 		{
 			delete [] buffer;
-			os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+			delete [] vertices;
+			delete [] triangles;
+			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 			return false;
 		}
 
 		ISkinnedMesh::SJoint *jnt = AnimatedMesh->addJoint();
 
-		jnt->Name = pJoint->Name;
+		jnt->Name = jointMS3D.Name;
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 		os::Printer::log("Joint", jnt->Name.c_str());
-		os::Printer::log("Rotation keyframes", core::stringc(pJoint->NumRotationKeyframes).c_str());
-		os::Printer::log("Translation keyframes", core::stringc(pJoint->NumTranslationKeyframes).c_str());
+		os::Printer::log("Rotation keyframes", core::stringc(jointMS3D.NumRotationKeyframes).c_str());
+		os::Printer::log("Translation keyframes", core::stringc(jointMS3D.NumTranslationKeyframes).c_str());
 #endif
 		jnt->LocalMatrix.makeIdentity();
 		jnt->LocalMatrix.setRotationRadians(
-			core::vector3df(pJoint->Rotation[0], pJoint->Rotation[1], pJoint->Rotation[2]) );
+			core::vector3df(jointMS3D.Rotation[0], jointMS3D.Rotation[1], jointMS3D.Rotation[2]) );
 		// convert right-handed to left-handed
 		jnt->LocalMatrix[2]=-jnt->LocalMatrix[2];
 		jnt->LocalMatrix[6]=-jnt->LocalMatrix[6];
@@ -457,42 +514,47 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		jnt->LocalMatrix[9]=-jnt->LocalMatrix[9];
 
 		jnt->LocalMatrix.setTranslation(
-			core::vector3df(pJoint->Translation[0], pJoint->Translation[1], -pJoint->Translation[2]) );
+			core::vector3df(jointMS3D.Translation[0], jointMS3D.Translation[1], -jointMS3D.Translation[2]) );
 		jnt->Animatedposition.set(jnt->LocalMatrix.getTranslation());
 		jnt->Animatedrotation.set(jnt->LocalMatrix.getRotationDegrees());
 
-		parentNames.push_back( (c8*)pJoint->ParentName );
+		parentNames.push_back( (c8*)jointMS3D.ParentName );
 
-		/*if (pJoint->NumRotationKeyframes ||
-			pJoint->NumTranslationKeyframes)
+		/*if (jointMS3D.NumRotationKeyframes ||
+			jointMS3D.NumTranslationKeyframes)
 			HasAnimation = true;
 		 */
 
+		MS3DKeyframe kf = {};
+
 		// get rotation keyframes
-		const u16 numRotationKeyframes = pJoint->NumRotationKeyframes;
+		const u16 numRotationKeyframes = jointMS3D.NumRotationKeyframes;
 		for (j=0; j < numRotationKeyframes; ++j)
 		{
-			MS3DKeyframe* kf = (MS3DKeyframe*)pPtr;
+			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
+			//printf("rotation kf = %p (%d)\n", &kf, (int)((long long)&kf % 4));
 #ifdef __BIG_ENDIAN__
-			kf->Time = os::Byteswap::byteswap(kf->Time);
+			kf.Time = os::Byteswap::byteswap(kf.Time);
 			for (u32 l=0; l<3; ++l)
-				kf->Parameter[l] = os::Byteswap::byteswap(kf->Parameter[l]);
+				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
 			if (pPtr > buffer+fileSize)
 			{
 				delete [] buffer;
-				os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+				delete [] vertices;
+				delete [] triangles;
+				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 				return false;
 			}
 
 			ISkinnedMesh::SRotationKey *k=AnimatedMesh->addRotationKey(jnt);
-			k->frame = kf->Time * framesPerSecond-1;
+			k->frame = kf.Time * framesPerSecond-1;
 
 			core::matrix4 tmpMatrix;
 
 			tmpMatrix.setRotationRadians(
-				core::vector3df(kf->Parameter[0], kf->Parameter[1], kf->Parameter[2]) );
+				core::vector3df(kf.Parameter[0], kf.Parameter[1], kf.Parameter[2]) );
 			// convert right-handed to left-handed
 			tmpMatrix[2]=-tmpMatrix[2];
 			tmpMatrix[6]=-tmpMatrix[6];
@@ -501,36 +563,40 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 			tmpMatrix=jnt->LocalMatrix*tmpMatrix;
 
-			// IRR_TEST_BROKEN_QUATERNION_USE: TODO - switched from tmpMatrix to tmpMatrix.getTransposed() for downward compatibility. 
+			// IRR_TEST_BROKEN_QUATERNION_USE: TODO - switched from tmpMatrix to tmpMatrix.getTransposed() for downward compatibility.
 			//								   Not tested so far if this was correct or wrong before quaternion fix!
 			k->rotation  = core::quaternion(tmpMatrix.getTransposed());
 		}
 
 		// get translation keyframes
-		const u16 numTranslationKeyframes = pJoint->NumTranslationKeyframes;
+		const u16 numTranslationKeyframes = jointMS3D.NumTranslationKeyframes;
 		for (j=0; j<numTranslationKeyframes; ++j)
 		{
-			MS3DKeyframe* kf = (MS3DKeyframe*)pPtr;
+			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
+			//printf("translation kf = %p (%d)\n", kf, (int)((long long)kf % 4));
+
 #ifdef __BIG_ENDIAN__
-			kf->Time = os::Byteswap::byteswap(kf->Time);
+			kf.Time = os::Byteswap::byteswap(kf.Time);
 			for (u32 l=0; l<3; ++l)
-				kf->Parameter[l] = os::Byteswap::byteswap(kf->Parameter[l]);
+				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
 			if (pPtr > buffer+fileSize)
 			{
 				delete [] buffer;
-				os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+				delete [] vertices;
+				delete [] triangles;
+				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 				return false;
 			}
 
 			ISkinnedMesh::SPositionKey *k=AnimatedMesh->addPositionKey(jnt);
-			k->frame = kf->Time * framesPerSecond-1;
+			k->frame = kf.Time * framesPerSecond-1;
 
 			k->position = core::vector3df
-				(kf->Parameter[0]+pJoint->Translation[0],
-				 kf->Parameter[1]+pJoint->Translation[1],
-				 -kf->Parameter[2]-pJoint->Translation[2]);
+				(kf.Parameter[0]+jointMS3D.Translation[0],
+				 kf.Parameter[1]+jointMS3D.Translation[1],
+				 -kf.Parameter[2]-jointMS3D.Translation[2]);
 		}
 	}
 
@@ -539,7 +605,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 	if (jointCount && (pHeader->Version == 4) && (pPtr < buffer+fileSize))
 	{
-		s32 subVersion = *(s32*)pPtr; // comment subVersion, always 1
+		s32 subVersion = *(const s32*)pPtr; // comment subVersion, always 1
 #ifdef __BIG_ENDIAN__
 		subVersion = os::Byteswap::byteswap(subVersion);
 #endif
@@ -550,7 +616,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 			os::Printer::log("Skipping comment group", core::stringc(j+1).c_str());
 #endif
-			u32 numComments = *(u32*)pPtr;
+			u32 numComments = *(const u32*)pPtr;
 #ifdef __BIG_ENDIAN__
 			numComments = os::Byteswap::byteswap(numComments);
 #endif
@@ -562,7 +628,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 				// read it
 				if (j!=3)
 					pPtr += sizeof(s32); // index
-				s32 commentLength = *(s32*)pPtr;
+				s32 commentLength = *(const s32*)pPtr;
 #ifdef __BIG_ENDIAN__
 				commentLength = os::Byteswap::byteswap(commentLength);
 #endif
@@ -573,14 +639,16 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			if (pPtr > buffer+fileSize)
 			{
 				delete [] buffer;
-				os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+				delete [] vertices;
+				delete [] triangles;
+				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 				return false;
 			}
 		}
 
 		if (pPtr < buffer+fileSize)
 		{
-			subVersion = *(s32*)pPtr; // vertex subVersion, 1 or 2
+			subVersion = *(const s32*)pPtr; // vertex subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
 #endif
@@ -598,21 +666,23 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			const char offset = (subVersion==1)?6:10;
 			for (i=0; i<numVertices; ++i)
 			{
-				vertexWeights.push_back(*(MS3DVertexWeights*)pPtr);
+				vertexWeights.push_back(*(const MS3DVertexWeights*)pPtr);
 				pPtr += offset;
 			}
 
 			if (pPtr > buffer+fileSize)
 			{
 				delete [] buffer;
-				os::Printer::log("Loading failed. Corrupted data found.", file->getFileName(), ELL_ERROR);
+				delete [] vertices;
+				delete [] triangles;
+				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
 				return false;
 			}
 		}
 
 		if (pPtr < buffer+fileSize)
 		{
-			subVersion = *(s32*)pPtr; // joint subVersion, 1 or 2
+			subVersion = *(const s32*)pPtr; // joint subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
 #endif
@@ -633,7 +703,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 		if (pPtr < buffer+fileSize)
 		{
-			subVersion = *(s32*)pPtr; // model subVersion, 1 or 2
+			subVersion = *(const s32*)pPtr; // model subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
 #endif
@@ -785,6 +855,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	}
 
 	delete [] buffer;
+	delete [] vertices;
+	delete [] triangles;
 
 	return true;
 }

@@ -32,9 +32,14 @@ struct MS3DHeader
 	int Version;
 } PACK_STRUCT;
 
+// Note: Pad bytes are to ensure floats are memory aligned to start at multiples of 4 bytes
+//       which is necessary on some (little endian) platforms
+//       dataPtr() is used to find the start of the real data when where is padding at the front
+
 // Vertex information
 struct MS3DVertex
 {
+	void* dataPtr() { return &Flags; }
 	u8 pad1[3];
 	u8 Flags;
 	float Vertex[3];
@@ -80,6 +85,7 @@ struct MS3DMaterial
 // Joint information
 struct MS3DJoint
 {
+	void* dataPtr() { return &Flags; }
 	u8 pad[3];
 	u8 Flags;
 	char Name[32];
@@ -247,7 +253,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	for (u16 tmp=0; tmp<numVertices; ++tmp)
 	{
 		//printf("&vertices[tmp].Vertex[0] = %p (%d)\n", &vertices[tmp].Vertex[0], (int)((long long)(&vertices[tmp].Vertex[0]) % 4));
-		memcpy(&vertices[tmp].Flags, pPtr, sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES);
+		memcpy(vertices[tmp].dataPtr(), pPtr, sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		vertices[tmp].Vertex[0] = os::Byteswap::byteswap(vertices[tmp].Vertex[0]);
 		vertices[tmp].Vertex[1] = os::Byteswap::byteswap(vertices[tmp].Vertex[1]);
@@ -278,7 +284,7 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	MS3DTriangle *triangles = new MS3DTriangle[numTriangles];
 	for (u16 tmp=0; tmp<numTriangles; ++tmp)
 	{
-		memcpy(&triangles[tmp].Flags, pPtr, sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES);
+		memcpy(&triangles[tmp], pPtr, sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		triangles[tmp].Flags = os::Byteswap::byteswap(triangles[tmp].Flags);
 		for (u16 j=0; j<3; ++j)
@@ -372,21 +378,21 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		AnimatedMesh->addMeshBuffer();
 	}
 
-	MS3DMaterial *material = new MS3DMaterial;
+	MS3DMaterial material = {};
 	for (i=0; i<numMaterials; ++i)
 	{
-		memcpy(material, pPtr, sizeof(struct MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
+		memcpy(&material, pPtr, sizeof(struct MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
 #ifdef __BIG_ENDIAN__
 		for (u16 j=0; j<4; ++j)
-			material->Ambient[j] = os::Byteswap::byteswap(material->Ambient[j]);
+			material.Ambient[j] = os::Byteswap::byteswap(material.Ambient[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Diffuse[j] = os::Byteswap::byteswap(material->Diffuse[j]);
+			material.Diffuse[j] = os::Byteswap::byteswap(material.Diffuse[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Specular[j] = os::Byteswap::byteswap(material->Specular[j]);
+			material.Specular[j] = os::Byteswap::byteswap(material.Specular[j]);
 		for (u16 j=0; j<4; ++j)
-			material->Emissive[j] = os::Byteswap::byteswap(material->Emissive[j]);
-		material->Shininess = os::Byteswap::byteswap(material->Shininess);
-		material->Transparency = os::Byteswap::byteswap(material->Transparency);
+			material.Emissive[j] = os::Byteswap::byteswap(material.Emissive[j]);
+		material.Shininess = os::Byteswap::byteswap(material.Shininess);
+		material.Transparency = os::Byteswap::byteswap(material.Transparency);
 #endif
 		pPtr += (sizeof(MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
 		if (pPtr > buffer+fileSize)
@@ -402,27 +408,26 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 		tmpBuffer->Material.MaterialType = video::EMT_SOLID;
 
-		tmpBuffer->Material.AmbientColor = video::SColorf(material->Ambient[0], material->Ambient[1], material->Ambient[2], material->Ambient[3]).toSColor ();
-		tmpBuffer->Material.DiffuseColor = video::SColorf(material->Diffuse[0], material->Diffuse[1], material->Diffuse[2], material->Diffuse[3]).toSColor ();
-		tmpBuffer->Material.EmissiveColor = video::SColorf(material->Emissive[0], material->Emissive[1], material->Emissive[2], material->Emissive[3]).toSColor ();
-		tmpBuffer->Material.SpecularColor = video::SColorf(material->Specular[0], material->Specular[1], material->Specular[2], material->Specular[3]).toSColor ();
-		tmpBuffer->Material.Shininess = material->Shininess;
+		tmpBuffer->Material.AmbientColor = video::SColorf(material.Ambient[0], material.Ambient[1], material.Ambient[2], material.Ambient[3]).toSColor ();
+		tmpBuffer->Material.DiffuseColor = video::SColorf(material.Diffuse[0], material.Diffuse[1], material.Diffuse[2], material.Diffuse[3]).toSColor ();
+		tmpBuffer->Material.EmissiveColor = video::SColorf(material.Emissive[0], material.Emissive[1], material.Emissive[2], material.Emissive[3]).toSColor ();
+		tmpBuffer->Material.SpecularColor = video::SColorf(material.Specular[0], material.Specular[1], material.Specular[2], material.Specular[3]).toSColor ();
+		tmpBuffer->Material.Shininess = material.Shininess;
 
-		core::stringc TexturePath(material->Texture);
+		core::stringc TexturePath(material.Texture);
 		if (TexturePath.trim()!="")
 		{
 			TexturePath=stripPathFromString(file->getFileName(),true) + stripPathFromString(TexturePath,false);
 			tmpBuffer->Material.setTexture(0, Driver->getTexture(TexturePath));
 		}
 
-		core::stringc AlphamapPath=(const c8*)material->Alphamap;
+		core::stringc AlphamapPath=(const c8*)material.Alphamap;
 		if (AlphamapPath.trim()!="")
 		{
 			AlphamapPath=stripPathFromString(file->getFileName(),true) + stripPathFromString(AlphamapPath,false);
 			tmpBuffer->Material.setTexture(2, Driver->getTexture(AlphamapPath));
 		}
 	}
-	delete material;
 
 	// animation time
 
@@ -469,17 +474,17 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	for (i=0; i<jointCount; ++i)
 	{
 		u32 j;
-		MS3DJoint *pJoint = new MS3DJoint;
-		//printf("&pJoint->Rotation[0] = %p (%d)\n", &pJoint->Rotation[0], (int)((long long)(&pJoint->Rotation[0]) % 4));
-		memcpy(&pJoint->Flags, pPtr, sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES);
+		MS3DJoint jointMS3D = {};
+		//printf("&jointMS3D.Rotation[0] = %p (%d)\n", &jointMS3D.Rotation[0], (int)((long long)(&jointMS3D.Rotation[0]) % 4));
+		memcpy(jointMS3D.dataPtr(), pPtr, sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES);
 
 #ifdef __BIG_ENDIAN__
 		for (j=0; j<3; ++j)
-			pJoint->Rotation[j] = os::Byteswap::byteswap(pJoint->Rotation[j]);
+			jointMS3D.Rotation[j] = os::Byteswap::byteswap(jointMS3D.Rotation[j]);
 		for (j=0; j<3; ++j)
-			pJoint->Translation[j] = os::Byteswap::byteswap(pJoint->Translation[j]);
-		pJoint->NumRotationKeyframes= os::Byteswap::byteswap(pJoint->NumRotationKeyframes);
-		pJoint->NumTranslationKeyframes = os::Byteswap::byteswap(pJoint->NumTranslationKeyframes);
+			jointMS3D.Translation[j] = os::Byteswap::byteswap(jointMS3D.Translation[j]);
+		jointMS3D.NumRotationKeyframes= os::Byteswap::byteswap(jointMS3D.NumRotationKeyframes);
+		jointMS3D.NumTranslationKeyframes = os::Byteswap::byteswap(jointMS3D.NumTranslationKeyframes);
 #endif
 		pPtr = pPtr + sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES;
 		if (pPtr > buffer+fileSize)
@@ -493,15 +498,15 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 		ISkinnedMesh::SJoint *jnt = AnimatedMesh->addJoint();
 
-		jnt->Name = pJoint->Name;
+		jnt->Name = jointMS3D.Name;
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 		os::Printer::log("Joint", jnt->Name.c_str());
-		os::Printer::log("Rotation keyframes", core::stringc(pJoint->NumRotationKeyframes).c_str());
-		os::Printer::log("Translation keyframes", core::stringc(pJoint->NumTranslationKeyframes).c_str());
+		os::Printer::log("Rotation keyframes", core::stringc(jointMS3D.NumRotationKeyframes).c_str());
+		os::Printer::log("Translation keyframes", core::stringc(jointMS3D.NumTranslationKeyframes).c_str());
 #endif
 		jnt->LocalMatrix.makeIdentity();
 		jnt->LocalMatrix.setRotationRadians(
-			core::vector3df(pJoint->Rotation[0], pJoint->Rotation[1], pJoint->Rotation[2]) );
+			core::vector3df(jointMS3D.Rotation[0], jointMS3D.Rotation[1], jointMS3D.Rotation[2]) );
 		// convert right-handed to left-handed
 		jnt->LocalMatrix[2]=-jnt->LocalMatrix[2];
 		jnt->LocalMatrix[6]=-jnt->LocalMatrix[6];
@@ -509,29 +514,29 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		jnt->LocalMatrix[9]=-jnt->LocalMatrix[9];
 
 		jnt->LocalMatrix.setTranslation(
-			core::vector3df(pJoint->Translation[0], pJoint->Translation[1], -pJoint->Translation[2]) );
+			core::vector3df(jointMS3D.Translation[0], jointMS3D.Translation[1], -jointMS3D.Translation[2]) );
 		jnt->Animatedposition.set(jnt->LocalMatrix.getTranslation());
 		jnt->Animatedrotation.set(jnt->LocalMatrix.getRotationDegrees());
 
-		parentNames.push_back( (c8*)pJoint->ParentName );
+		parentNames.push_back( (c8*)jointMS3D.ParentName );
 
-		/*if (pJoint->NumRotationKeyframes ||
-			pJoint->NumTranslationKeyframes)
+		/*if (jointMS3D.NumRotationKeyframes ||
+			jointMS3D.NumTranslationKeyframes)
 			HasAnimation = true;
 		 */
 
-		MS3DKeyframe* kf = new MS3DKeyframe;
+		MS3DKeyframe kf = {};
 
 		// get rotation keyframes
-		const u16 numRotationKeyframes = pJoint->NumRotationKeyframes;
+		const u16 numRotationKeyframes = jointMS3D.NumRotationKeyframes;
 		for (j=0; j < numRotationKeyframes; ++j)
 		{
-			memcpy(kf, pPtr, sizeof(MS3DKeyframe));
-			//printf("rotation kf = %p (%d)\n", kf, (int)((long long)kf % 4));
+			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
+			//printf("rotation kf = %p (%d)\n", &kf, (int)((long long)&kf % 4));
 #ifdef __BIG_ENDIAN__
-			kf->Time = os::Byteswap::byteswap(kf->Time);
+			kf.Time = os::Byteswap::byteswap(kf.Time);
 			for (u32 l=0; l<3; ++l)
-				kf->Parameter[l] = os::Byteswap::byteswap(kf->Parameter[l]);
+				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
 			if (pPtr > buffer+fileSize)
@@ -544,12 +549,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			}
 
 			ISkinnedMesh::SRotationKey *k=AnimatedMesh->addRotationKey(jnt);
-			k->frame = kf->Time * framesPerSecond-1;
+			k->frame = kf.Time * framesPerSecond-1;
 
 			core::matrix4 tmpMatrix;
 
 			tmpMatrix.setRotationRadians(
-				core::vector3df(kf->Parameter[0], kf->Parameter[1], kf->Parameter[2]) );
+				core::vector3df(kf.Parameter[0], kf.Parameter[1], kf.Parameter[2]) );
 			// convert right-handed to left-handed
 			tmpMatrix[2]=-tmpMatrix[2];
 			tmpMatrix[6]=-tmpMatrix[6];
@@ -564,16 +569,16 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		}
 
 		// get translation keyframes
-		const u16 numTranslationKeyframes = pJoint->NumTranslationKeyframes;
+		const u16 numTranslationKeyframes = jointMS3D.NumTranslationKeyframes;
 		for (j=0; j<numTranslationKeyframes; ++j)
 		{
-			memcpy(kf, pPtr, sizeof(MS3DKeyframe));
+			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
 			//printf("translation kf = %p (%d)\n", kf, (int)((long long)kf % 4));
 
 #ifdef __BIG_ENDIAN__
-			kf->Time = os::Byteswap::byteswap(kf->Time);
+			kf.Time = os::Byteswap::byteswap(kf.Time);
 			for (u32 l=0; l<3; ++l)
-				kf->Parameter[l] = os::Byteswap::byteswap(kf->Parameter[l]);
+				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
 			if (pPtr > buffer+fileSize)
@@ -586,16 +591,13 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			}
 
 			ISkinnedMesh::SPositionKey *k=AnimatedMesh->addPositionKey(jnt);
-			k->frame = kf->Time * framesPerSecond-1;
+			k->frame = kf.Time * framesPerSecond-1;
 
 			k->position = core::vector3df
-				(kf->Parameter[0]+pJoint->Translation[0],
-				 kf->Parameter[1]+pJoint->Translation[1],
-				 -kf->Parameter[2]-pJoint->Translation[2]);
+				(kf.Parameter[0]+jointMS3D.Translation[0],
+				 kf.Parameter[1]+jointMS3D.Translation[1],
+				 -kf.Parameter[2]-jointMS3D.Translation[2]);
 		}
-
-		delete kf;
-		delete pJoint;
 	}
 
 	core::array<MS3DVertexWeights> vertexWeights;

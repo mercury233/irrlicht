@@ -90,8 +90,12 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 		filepath.append("/");
 
 	// read file into memory
-	SMyFileHeader fileHeader;
-	file->read(&fileHeader, sizeof(SMyFileHeader));
+	SMyFileHeader fileHeader = {};
+	if ( file->read(&fileHeader, sizeof(SMyFileHeader)) != sizeof(SMyFileHeader) )
+	{
+		os::Printer::log("Bad MY3D file - loading header failed!", ELL_ERROR);
+		return 0;
+	}
 #ifdef __BIG_ENDIAN__
 	fileHeader.MyId = os::Byteswap::byteswap(fileHeader.MyId);
 	fileHeader.Ver = os::Byteswap::byteswap(fileHeader.Ver);
@@ -103,8 +107,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 		return 0;
 	}
 
-	u16 id;
-
+	u16 id=0;
 	file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 	id = os::Byteswap::byteswap(id);
@@ -116,13 +119,14 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 		return 0;
 	}
 
-	SMySceneHeader sceneHeader;
+	SMySceneHeader sceneHeader = {};
 	file->read(&sceneHeader, sizeof(SMySceneHeader));
 #ifdef __BIG_ENDIAN__
 	sceneHeader.MaterialCount = os::Byteswap::byteswap(sceneHeader.MaterialCount);
 	sceneHeader.MeshCount = os::Byteswap::byteswap(sceneHeader.MeshCount);
 #endif
 
+	id = 0;
 	file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 	id = os::Byteswap::byteswap(id);
@@ -137,12 +141,13 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 	core::stringc texturePath =
 		SceneManager->getParameters()->getAttributeAsString(MY3D_TEXTURE_PATH);
 
+	id = 0;
 	file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 	id = os::Byteswap::byteswap(id);
 #endif
 
-	c8 namebuf[256];
+	c8 namebuf[256] = {};
 	for (s32 m=0; m<sceneHeader.MaterialCount; ++m)
 	{
 		if (id != MY3D_MAT_HEADER_ID)
@@ -155,8 +160,10 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 		MaterialEntry.push_back(SMyMaterialEntry());
 		SMyMaterialEntry& me=MaterialEntry.getLast();
 		file->read(&(me.Header), sizeof(SMyMaterialHeader));
+		me.Header.Name[sizeof(me.Header.Name)-1] = 0;
 
-		// read next identificator
+		// read next identifier
+		id = 0;
 		file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 		id = os::Byteswap::byteswap(id);
@@ -167,10 +174,14 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 		for (u32 t=0; t<me.Header.TextureCount; ++t)
 		{
 			if (id==MY3D_TEX_FNAME_ID)
+			{
 				file->read(namebuf, 256);
+				namebuf[255] = 0;
+			}
 			else
 			{
 				me.Texture2 = readEmbeddedLightmap(file, namebuf);
+				namebuf[255] = 0;
 				if (!me.Texture2)
 					return 0;
 				gotLightMap = true;
@@ -181,7 +192,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			const core::stringc LightingMapStr = "LightingMap";
 			const s32 ls = LightingMapStr.size();
 			const bool isSubString = (LightingMapStr == name.subString(core::max_(0, (pos - ls)), ls));
-			if ((isSubString || (name[pos-1]=='m' &&
+			if ((isSubString || (pos >= 3 && name[pos-1]=='m' &&
 				name[pos-2]=='l' && name[pos-3]=='_')) &&
 				!gotLightMap)
 			{
@@ -228,6 +239,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 				me.MaterialType = video::EMT_LIGHTMAP_M2;
 			}
 
+			id = 0;
 			file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 			id = os::Byteswap::byteswap(id);
@@ -269,18 +281,17 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			return 0;
 		}
 
-		SMyMeshHeader meshHeader;
+		SMyMeshHeader meshHeader = {};
 		file->read(&meshHeader, sizeof(SMyMeshHeader));
+		meshHeader.Name[sizeof(meshHeader.Name)-1] = 0;
 
 		core::array <SMyVertex> Vertex;
 		core::array <SMyFace> Face;
 		core::array <SMyTVertex> TVertex1, TVertex2;
 		core::array <SMyFace> TFace1, TFace2;
 
-		s32 vertsNum=0;
-		s32 facesNum=0;
-
 		// vertices
+		id = 0;
 		file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 	id = os::Byteswap::byteswap(id);
@@ -291,11 +302,13 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			return 0;
 		}
 
+		u32 vertsNum=0;
 		file->read(&vertsNum, sizeof(vertsNum));
 		Vertex.set_used(vertsNum);
 		file->read(Vertex.pointer(), sizeof(SMyVertex)*vertsNum);
 
 		// faces
+		id = 0;
 		file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 		id = os::Byteswap::byteswap(id);
@@ -306,17 +319,18 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			return 0;
 		}
 
+		u32 facesNum=0;
 		file->read(&facesNum, sizeof(facesNum));
 		Face.set_used(facesNum);
 		file->read(Face.pointer(), sizeof(SMyFace)*facesNum);
 
 		// reading texture channels
-		for (s32 tex=0; tex<(s32)meshHeader.TChannelCnt; tex++)
+		for (u32 tex=0; tex<meshHeader.TChannelCnt; tex++)
 		{
 			// Max 2 texture channels allowed (but in format .my3d can be more)
-			s32 tVertsNum=0, tFacesNum=0;
 
 			// reading texture coords
+			id = 0;
 			file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 			id = os::Byteswap::byteswap(id);
@@ -331,6 +345,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 				return 0;
 			}
 
+			u32 tVertsNum=0;
 			file->read(&tVertsNum, sizeof(tVertsNum));
 
 			if (tex==0)
@@ -353,6 +368,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			}
 
 			// reading texture faces
+			id = 0;
 			file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 			id = os::Byteswap::byteswap(id);
@@ -367,6 +383,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 				return 0;
 			}
 
+			u32 tFacesNum=0;
 			file->read(&tFacesNum, sizeof(tFacesNum));
 
 			if (tex==0)
@@ -522,71 +539,108 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 			buffer->Indices.reallocate(buffer->Indices.size()+3*facesNum);
 			buffer->Vertices.reallocate(buffer->Vertices.size()+3*facesNum);
 		}
-		for (int f=0; f<facesNum; f++)
+		const u32 tFacesNum1 = TFace1.size();
+		const u32 tFacesNum2 = TFace2.size();
+		const u32 tVertsNum1 = TVertex1.size();
+		const u32 tVertsNum2 = TVertex2.size();
+		for (u32 f=0; f<facesNum; f++)
 		{
 			// vertex A
-
-			VertexA.Pos.X = Vertex[Face[f].C].Coord.X;
-			VertexA.Pos.Y = Vertex[Face[f].C].Coord.Y;
-			VertexA.Pos.Z = Vertex[Face[f].C].Coord.Z;
-
-			VertexA.Normal.X = Vertex[Face[f].C].Normal.X;
-			VertexA.Normal.Y = Vertex[Face[f].C].Normal.Y;
-			VertexA.Normal.Z = Vertex[Face[f].C].Normal.Z;
-
-			if (meshHeader.TChannelCnt>0)
+			const u32 idxC = Face[f].C;
+			if ( idxC < vertsNum )
 			{
-				VertexA.TCoords.X  = TVertex1[TFace1[f].C].TCoord.X;
-				VertexA.TCoords.Y  = TVertex1[TFace1[f].C].TCoord.Y;
+				VertexA.Pos.X = Vertex[idxC].Coord.X;
+				VertexA.Pos.Y = Vertex[idxC].Coord.Y;
+				VertexA.Pos.Z = Vertex[idxC].Coord.Z;
+
+				VertexA.Normal.X = Vertex[idxC].Normal.X;
+				VertexA.Normal.Y = Vertex[idxC].Normal.Y;
+				VertexA.Normal.Z = Vertex[idxC].Normal.Z;
 			}
 
-			if (meshHeader.TChannelCnt>1)
+			if (meshHeader.TChannelCnt > 0 && f < tFacesNum1)
 			{
-				VertexA.TCoords2.X = TVertex2[TFace2[f].C].TCoord.X;
-				VertexA.TCoords2.Y = TVertex2[TFace2[f].C].TCoord.Y;
+				const u32 idxC1 = TFace1[f].C;
+				if ( idxC1 < tVertsNum1 )
+				{
+					VertexA.TCoords.X  = TVertex1[idxC1].TCoord.X;
+					VertexA.TCoords.Y  = TVertex1[idxC1].TCoord.Y;
+				}
+			}
+
+			if (meshHeader.TChannelCnt > 1 && f < tFacesNum2)
+			{
+				const u32 idxC2 = TFace2[f].C;
+				if ( idxC2 < tVertsNum2 )
+				{
+					VertexA.TCoords2.X = TVertex2[idxC2].TCoord.X;
+					VertexA.TCoords2.Y = TVertex2[idxC2].TCoord.Y;
+				}
 			}
 
 			// vertex B
-
-			VertexB.Pos.X = Vertex[Face[f].B].Coord.X;
-			VertexB.Pos.Y = Vertex[Face[f].B].Coord.Y;
-			VertexB.Pos.Z = Vertex[Face[f].B].Coord.Z;
-
-			VertexB.Normal.X = Vertex[Face[f].B].Normal.X;
-			VertexB.Normal.Y = Vertex[Face[f].B].Normal.Y;
-			VertexB.Normal.Z = Vertex[Face[f].B].Normal.Z;
-
-			if (meshHeader.TChannelCnt>0)
+			const u32 idxB = Face[f].B;
+			if ( idxB < vertsNum )
 			{
-				VertexB.TCoords.X  = TVertex1[TFace1[f].B].TCoord.X;
-				VertexB.TCoords.Y  = TVertex1[TFace1[f].B].TCoord.Y;
+				VertexB.Pos.X = Vertex[idxB].Coord.X;
+				VertexB.Pos.Y = Vertex[idxB].Coord.Y;
+				VertexB.Pos.Z = Vertex[idxB].Coord.Z;
+
+				VertexB.Normal.X = Vertex[idxB].Normal.X;
+				VertexB.Normal.Y = Vertex[idxB].Normal.Y;
+				VertexB.Normal.Z = Vertex[idxB].Normal.Z;
 			}
 
-			if (meshHeader.TChannelCnt>1)
+			if (meshHeader.TChannelCnt > 0 && f < tFacesNum1)
 			{
-				VertexB.TCoords2.X = TVertex2[TFace2[f].B].TCoord.X;
-				VertexB.TCoords2.Y = TVertex2[TFace2[f].B].TCoord.Y;
+				const u32 idxB1 = TFace1[f].B;
+				if ( idxB1 < tVertsNum1 )
+				{
+					VertexB.TCoords.X  = TVertex1[idxB1].TCoord.X;
+					VertexB.TCoords.Y  = TVertex1[idxB1].TCoord.Y;
+				}
+			}
+
+			if (meshHeader.TChannelCnt > 1 && f < tFacesNum2)
+			{
+				const u32 idxB2 = TFace2[f].B;
+				if ( idxB2 < tVertsNum2 )
+				{
+					VertexB.TCoords2.X = TVertex2[idxB2].TCoord.X;
+					VertexB.TCoords2.Y = TVertex2[idxB2].TCoord.Y;
+				}
 			}
 
 			// vertex C
-
-			VertexC.Pos.X = Vertex[Face[f].A].Coord.X;
-			VertexC.Pos.Y = Vertex[Face[f].A].Coord.Y;
-			VertexC.Pos.Z = Vertex[Face[f].A].Coord.Z;
-
-			VertexC.Normal.X = Vertex[Face[f].A].Normal.X;
-			VertexC.Normal.Y = Vertex[Face[f].A].Normal.Y;
-			VertexC.Normal.Z = Vertex[Face[f].A].Normal.Z;
-
-			if (meshHeader.TChannelCnt>0)
+			const u32 idxA = Face[f].A;
+			if ( idxA < vertsNum )
 			{
-				VertexC.TCoords.X  = TVertex1[TFace1[f].A].TCoord.X;
-				VertexC.TCoords.Y  = TVertex1[TFace1[f].A].TCoord.Y;
+				VertexC.Pos.X = Vertex[idxA].Coord.X;
+				VertexC.Pos.Y = Vertex[idxA].Coord.Y;
+				VertexC.Pos.Z = Vertex[idxA].Coord.Z;
+
+				VertexC.Normal.X = Vertex[idxA].Normal.X;
+				VertexC.Normal.Y = Vertex[idxA].Normal.Y;
+				VertexC.Normal.Z = Vertex[idxA].Normal.Z;
 			}
-			if (meshHeader.TChannelCnt>1)
+
+			if (meshHeader.TChannelCnt > 0 && f < tFacesNum1)
 			{
-				VertexC.TCoords2.X = TVertex2[TFace2[f].A].TCoord.X;
-				VertexC.TCoords2.Y = TVertex2[TFace2[f].A].TCoord.Y;
+				const u32 idxA1 = TFace1[f].A;
+				if ( idxA1 < tVertsNum1 )
+				{
+					VertexC.TCoords.X  = TVertex1[idxA1].TCoord.X;
+					VertexC.TCoords.Y  = TVertex1[idxA1].TCoord.Y;
+				}
+			}
+			if (meshHeader.TChannelCnt > 1 && f < tFacesNum2)
+			{
+				const u32 idxA2 = TFace2[f].A;
+				if ( idxA2 < tVertsNum2 )
+				{
+					VertexC.TCoords2.X = TVertex2[idxA2].TCoord.X;
+					VertexC.TCoords2.Y = TVertex2[idxA2].TCoord.Y;
+				}
 			}
 
 			// store 3d data in mesh buffer
@@ -626,6 +680,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 				buffer->Vertices.push_back(VertexA);
 			}
 		}
+		id = 0;
 		file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 		id = os::Byteswap::byteswap(id);
@@ -666,7 +721,7 @@ IAnimatedMesh* CMY3DMeshFileLoader::createMesh(io::IReadFile* file)
 video::ITexture* CMY3DMeshFileLoader::readEmbeddedLightmap(io::IReadFile* file, char* namebuf)
 {
 	static int LightMapIndex=0;
-	u16 id;
+	u16 id = 0;
 	file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 	id = os::Byteswap::byteswap(id);
@@ -677,14 +732,15 @@ video::ITexture* CMY3DMeshFileLoader::readEmbeddedLightmap(io::IReadFile* file, 
 		return 0;
 	}
 
-	SMyTexDataHeader texDataHeader;
+	SMyTexDataHeader texDataHeader = {};
 
 	file->read(&texDataHeader, sizeof(SMyTexDataHeader));
-
+	texDataHeader.Name[sizeof(texDataHeader.Name)-1] = 0;
 	strcpy(texDataHeader.Name, namebuf);
 
-	char LightMapName[255];
+	char LightMapName[255] = {};
 	sprintf(LightMapName,"My3D.Lightmap.%d",++LightMapIndex);
+	LightMapName[254] = 0;
 
 	core::stringc pixFormatStr;
 	if (texDataHeader.PixelFormat == MY3D_PIXEL_FORMAT_24)
@@ -731,6 +787,7 @@ video::ITexture* CMY3DMeshFileLoader::readEmbeddedLightmap(io::IReadFile* file, 
 	if (texDataHeader.ComprMode==MY3D_TEXDATA_COMPR_RLE_ID)
 	{
 		// read RLE header identificator
+		id = 0;
 		file->read(&id, sizeof(id));
 #ifdef __BIG_ENDIAN__
 		id = os::Byteswap::byteswap(id);
@@ -742,7 +799,7 @@ video::ITexture* CMY3DMeshFileLoader::readEmbeddedLightmap(io::IReadFile* file, 
 		}
 
 		// read RLE header
-		SMyRLEHeader rleHeader;
+		SMyRLEHeader rleHeader = {};
 		file->read(&rleHeader, sizeof(SMyRLEHeader));
 
 		//allocate memory for input and output buffers
@@ -778,9 +835,10 @@ video::ITexture* CMY3DMeshFileLoader::readEmbeddedLightmap(io::IReadFile* file, 
 		else
 			data = (void*) new SMyPixelColor16[num_pixels];
 
-		u32 nReadedPixels=0, nToRead=0;
+		u32 nReadedPixels=0;
 		while (true)
 		{
+			u32 nToRead=0;
 			file->read(&nToRead, sizeof(nToRead));
 
 			if ((nReadedPixels+nToRead) > num_pixels)

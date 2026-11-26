@@ -35,11 +35,14 @@ struct MS3DHeader
 // Note: Pad bytes are to ensure floats are memory aligned to start at multiples of 4 bytes
 //       which is necessary on some (little endian) platforms
 //       dataPtr() is used to find the start of the real data when where is padding at the front
+//       dataSize() is used to find the size of data for the struct in the file
 
 // Vertex information
+#define MS3DVERTEX_NUM_PAD_BYTES 5
 struct MS3DVertex
 {
 	void* dataPtr() { return &Flags; }
+	static size_t dataSize() { return sizeof(MS3DVertex)-MS3DVERTEX_NUM_PAD_BYTES; }
 	u8 pad1[3];
 	u8 Flags;
 	float Vertex[3];
@@ -48,11 +51,11 @@ struct MS3DVertex
 	u8 pad2[2];
 } PACK_STRUCT;
 
-#define MS3DVERTEX_NUM_PAD_BYTES 5
-
 // Triangle information
+#define MS3DTRIANGLE_NUM_PAD_BYTES 2
 struct MS3DTriangle
 {
+	static size_t dataSize() { return sizeof(MS3DTriangle)-MS3DTRIANGLE_NUM_PAD_BYTES; }
 	u16 Flags;
 	u16 VertexIndices[3];
 	float VertexNormals[3][3];
@@ -62,11 +65,12 @@ struct MS3DTriangle
 	u8 pad1[2];
 } PACK_STRUCT;
 
-#define MS3DTRIANGLE_NUM_PAD_BYTES 2
 
 // Material information
+#define MS3DMATERIAL_NUM_PAD_BYTES 3
 struct MS3DMaterial
 {
+	static size_t dataSize() { return sizeof(MS3DMaterial)-MS3DMATERIAL_NUM_PAD_BYTES; }
     char Name[32];
     float Ambient[4];
     float Diffuse[4];
@@ -80,11 +84,11 @@ struct MS3DMaterial
     u8 pad1[3];
 } PACK_STRUCT;
 
-#define MS3DMATERIAL_NUM_PAD_BYTES 3
-
 // Joint information
+#define MS3DJOINT_NUM_PAD_BYTES 3
 struct MS3DJoint
 {
+	static size_t dataSize() { return sizeof(MS3DJoint)-MS3DJOINT_NUM_PAD_BYTES; }
 	void* dataPtr() { return &Flags; }
 	u8 pad[3];
 	u8 Flags;
@@ -95,8 +99,6 @@ struct MS3DJoint
 	u16 NumRotationKeyframes;
 	u16 NumTranslationKeyframes;
 } PACK_STRUCT;
-
-#define MS3DJOINT_NUM_PAD_BYTES 3
 
 // Keyframe data
 struct MS3DKeyframe
@@ -184,6 +186,18 @@ IAnimatedMesh* CMS3DMeshFileLoader::createMesh(io::IReadFile* file)
 	return AnimatedMesh;
 }
 
+// Clean up data and abort load
+#define LOAD_CLEAN_ABORT(info) do { \
+	delete [] buffer; \
+	delete [] vertices; \
+	delete [] triangles; \
+	os::Printer::log(info, file->getFileName(), ELL_ERROR); \
+	return false; \
+} while (0)
+
+// Check if reading numBytes would push us beyond the end of the available data
+// Cast to size_t is safe as long as pPtr is never increase before the check
+#define BEYOND_EOF(numBytes) (size_t)(bufferEnd-pPtr) < (size_t)numBytes
 
 //! loads a milkshape file
 bool CMS3DMeshFileLoader::load(io::IReadFile* file)
@@ -196,37 +210,29 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 	// read whole file
 
+	MS3DVertex *vertices = 0;
+	MS3DTriangle *triangles = 0;
 	u8* buffer = new u8[fileSize];
 	s32 read = file->read(buffer, fileSize);
 	if (read != fileSize)
-	{
-		delete [] buffer;
-		os::Printer::log("Could not read full file. Loading failed", file->getFileName(), ELL_ERROR);
-		return false;
-	}
+		LOAD_CLEAN_ABORT("Could not read full file. Loading failed");
+	const u8* bufferEnd = buffer+read;
 
 	// read header
 
 	const u8 *pPtr = buffer;
+	if ( BEYOND_EOF(sizeof(MS3DHeader)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading header");
 	MS3DHeader *pHeader = (MS3DHeader*)buffer;
 	pPtr += sizeof(MS3DHeader);
 
 	if ( strncmp( pHeader->ID, "MS3D000000", 10 ) != 0 )
-	{
-		delete [] buffer;
-		os::Printer::log("Not a valid Milkshape3D Model File. Loading failed", file->getFileName(), ELL_ERROR);
-		return false;
-	}
-
+		LOAD_CLEAN_ABORT("Not a valid Milkshape3D Model File. Loading failed");
 #ifdef __BIG_ENDIAN__
 	pHeader->Version = os::Byteswap::byteswap(pHeader->Version);
 #endif
 	if ( pHeader->Version < 3 || pHeader->Version > 4 )
-	{
-		delete [] buffer;
-		os::Printer::log("Only Milkshape3D version 3 and 4 (1.3 to 1.8) is supported. Loading failed", file->getFileName(), ELL_ERROR);
-		return false;
-	}
+		LOAD_CLEAN_ABORT("Only Milkshape3D version 3 and 4 (1.3 to 1.8) is supported. Loading failed");
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 	os::Printer::log("Loaded header version", core::stringc(pHeader->Version).c_str());
 #endif
@@ -234,6 +240,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	// get pointers to data
 
 	// vertices
+	if ( BEYOND_EOF(sizeof(u16)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading number vertices");
 	u16 numVertices = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numVertices = os::Byteswap::byteswap(numVertices);
@@ -241,19 +249,15 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 	os::Printer::log("Load vertices", core::stringc(numVertices).c_str());
 #endif
-
 	pPtr += sizeof(u16);
-	if (pPtr + ((sizeof(MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES) * numVertices) > buffer+fileSize)
-	{
-		delete [] buffer;
-		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-		return false;
-	}
-	MS3DVertex *vertices = new MS3DVertex[numVertices];
+
+	if ( BEYOND_EOF(MS3DVertex::dataSize() * numVertices) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading vertices");
+	vertices = new MS3DVertex[numVertices];
 	for (u16 tmp=0; tmp<numVertices; ++tmp)
 	{
 		//printf("&vertices[tmp].Vertex[0] = %p (%d)\n", &vertices[tmp].Vertex[0], (int)((long long)(&vertices[tmp].Vertex[0]) % 4));
-		memcpy(vertices[tmp].dataPtr(), pPtr, sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES);
+		memcpy(vertices[tmp].dataPtr(), pPtr, MS3DVertex::dataSize());
 #ifdef __BIG_ENDIAN__
 		vertices[tmp].Vertex[0] = os::Byteswap::byteswap(vertices[tmp].Vertex[0]);
 		vertices[tmp].Vertex[1] = os::Byteswap::byteswap(vertices[tmp].Vertex[1]);
@@ -262,10 +266,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		vertices[tmp].Vertex[2] = -vertices[tmp].Vertex[2];
 #endif
 		// Go to the next vertex structure
-		pPtr += sizeof(struct MS3DVertex) - MS3DVERTEX_NUM_PAD_BYTES;
+		pPtr += MS3DVertex::dataSize();
 	}
 
 	// triangles
+	if ( BEYOND_EOF(sizeof(u16)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading number triangles");
 	u16 numTriangles = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numTriangles = os::Byteswap::byteswap(numTriangles);
@@ -274,17 +280,13 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	os::Printer::log("Load Triangles", core::stringc(numTriangles).c_str());
 #endif
 	pPtr += sizeof(u16);
-	if (pPtr + ((sizeof(MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES) * numTriangles) > buffer+fileSize)
-	{
-		delete [] buffer;
-		delete [] vertices;
-		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-		return false;
-	}
-	MS3DTriangle *triangles = new MS3DTriangle[numTriangles];
+
+	if ( BEYOND_EOF(MS3DTriangle::dataSize() * numTriangles) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading triangles");
+	triangles = new MS3DTriangle[numTriangles];
 	for (u16 tmp=0; tmp<numTriangles; ++tmp)
 	{
-		memcpy(&triangles[tmp], pPtr, sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES);
+		memcpy(&triangles[tmp], pPtr, MS3DTriangle::dataSize());
 #ifdef __BIG_ENDIAN__
 		triangles[tmp].Flags = os::Byteswap::byteswap(triangles[tmp].Flags);
 		for (u16 j=0; j<3; ++j)
@@ -302,10 +304,12 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		triangles[tmp].VertexNormals[2][2] = -triangles[tmp].VertexNormals[2][2];
 #endif
 		// Go to the next triangle structure
-		pPtr += sizeof(struct MS3DTriangle) - MS3DTRIANGLE_NUM_PAD_BYTES;
+		pPtr += MS3DTriangle::dataSize();
 	}
 
 	// groups
+	if ( BEYOND_EOF(sizeof(u16)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading number groups");
 	u16 numGroups = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numGroups = os::Byteswap::byteswap(numGroups);
@@ -325,10 +329,21 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		groups.push_back(SGroup());
 		SGroup& grp = groups.getLast();
 
-		// The byte flag is before the name, so add 1
-		grp.Name = ((const c8*) pPtr) + 1;
+		// one byte flag SELECTED | HIDDEN
+		if ( BEYOND_EOF(sizeof(u8)) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading group data");
+		++pPtr;
 
-		pPtr += 33; // name and 1 byte flags
+		// Name - fixed size 32 char block
+		if ( BEYOND_EOF(sizeof(char[32])) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading group data");
+		*((c8*)pPtr+31) = 0; // ensure name is 0 terminated
+		grp.Name = ((const c8*) pPtr);
+		pPtr += 32;
+
+		// number triangles
+		if ( BEYOND_EOF(sizeof(u16)) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading group data");
 		u16 triangleCount = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 		triangleCount = os::Byteswap::byteswap(triangleCount);
@@ -336,7 +351,9 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		pPtr += sizeof(u16);
 		grp.VertexIds.reallocate(triangleCount);
 
-		//pPtr += sizeof(u16) * triangleCount; // triangle indices
+		// triangle indices
+		if ( BEYOND_EOF(sizeof(u16) * triangleCount) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading group data");
 		for (u16 j=0; j<triangleCount; ++j)
 		{
 #ifdef __BIG_ENDIAN__
@@ -347,22 +364,18 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			pPtr += sizeof (u16);
 		}
 
+		// 1 byte material index
+		if ( BEYOND_EOF(sizeof(u8)) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading group data");
 		grp.MaterialIdx = *(const u8*)pPtr;
 		if (grp.MaterialIdx == 255)
 			grp.MaterialIdx = 0;
-
-		pPtr += sizeof(c8); // material index
-		if (pPtr > buffer+fileSize)
-		{
-			delete [] buffer;
-			delete [] vertices;
-			delete [] triangles;
-			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-			return false;
-		}
+		pPtr += sizeof(c8);
 	}
 
-	// load materials
+	// Number of materials
+	if ( BEYOND_EOF(sizeof(u16)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading number materials");
 	u16 numMaterials = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	numMaterials = os::Byteswap::byteswap(numMaterials);
@@ -378,10 +391,13 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		AnimatedMesh->addMeshBuffer();
 	}
 
+	// Materials
 	MS3DMaterial material = {};
 	for (i=0; i<numMaterials; ++i)
 	{
-		memcpy(&material, pPtr, sizeof(struct MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
+		if ( BEYOND_EOF(MS3DMaterial::dataSize()) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading material data");
+		memcpy(&material, pPtr, MS3DMaterial::dataSize());
 #ifdef __BIG_ENDIAN__
 		for (u16 j=0; j<4; ++j)
 			material.Ambient[j] = os::Byteswap::byteswap(material.Ambient[j]);
@@ -394,15 +410,10 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		material.Shininess = os::Byteswap::byteswap(material.Shininess);
 		material.Transparency = os::Byteswap::byteswap(material.Transparency);
 #endif
-		pPtr += (sizeof(MS3DMaterial) - MS3DMATERIAL_NUM_PAD_BYTES);
-		if (pPtr > buffer+fileSize)
-		{
-			delete [] buffer;
-			delete [] vertices;
-			delete [] triangles;
-			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-			return false;
-		}
+		pPtr += MS3DMaterial::dataSize();
+		material.Name[sizeof(material.Name)-1] = 0;	// 0 terminate strings
+		material.Texture[sizeof(material.Texture)-1] = 0;
+		material.Alphamap[sizeof(material.Alphamap)-1] = 0;
 
 		scene::SSkinMeshBuffer *tmpBuffer = AnimatedMesh->addMeshBuffer();
 
@@ -430,26 +441,30 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	}
 
 	// animation time
-
-
+	if ( BEYOND_EOF(2u*sizeof(f32)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading animation fps and current time");
 	f32 framesPerSecond = get_unaligned_le_float(pPtr);
-
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 	os::Printer::log("FPS", core::stringc(framesPerSecond).c_str());
 #endif
-	pPtr += sizeof(float) * 2; // fps and current time
+	pPtr += sizeof(float) * 2; // fps and current time (latter one skipped)
 
 	if (framesPerSecond<1.f)
 		framesPerSecond=1.f;
 	AnimatedMesh->setAnimationSpeed(framesPerSecond);
 
-// ignore, calculated inside SkinnedMesh
+	// total frames, ignore, calculated inside SkinnedMesh
+	if ( BEYOND_EOF(sizeof(int)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading total frames");
 //	s32 frameCount = *(int*)pPtr;
 #ifdef __BIG_ENDIAN__
 //	frameCount = os::Byteswap::byteswap(frameCount);
 #endif
 	pPtr += sizeof(int);
 
+	// number of joints
+	if ( BEYOND_EOF(sizeof(u16)) )
+		LOAD_CLEAN_ABORT("Unexpected EOF reading joint count");
 	u16 jointCount = *(const u16*)pPtr;
 #ifdef __BIG_ENDIAN__
 	jointCount = os::Byteswap::byteswap(jointCount);
@@ -458,14 +473,6 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	os::Printer::log("Joints", core::stringc(jointCount).c_str());
 #endif
 	pPtr += sizeof(u16);
-	if (pPtr > buffer+fileSize)
-	{
-		delete [] buffer;
-		delete [] vertices;
-		delete [] triangles;
-		os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-		return false;
-	}
 
 	core::array<core::stringc> parentNames;
 	parentNames.reallocate(jointCount);
@@ -476,7 +483,10 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		u32 j;
 		MS3DJoint jointMS3D = {};
 		//printf("&jointMS3D.Rotation[0] = %p (%d)\n", &jointMS3D.Rotation[0], (int)((long long)(&jointMS3D.Rotation[0]) % 4));
-		memcpy(jointMS3D.dataPtr(), pPtr, sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES);
+		// joint information
+		if ( BEYOND_EOF(MS3DJoint::dataSize()) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading joint information");
+		memcpy(jointMS3D.dataPtr(), pPtr, MS3DJoint::dataSize());
 
 #ifdef __BIG_ENDIAN__
 		for (j=0; j<3; ++j)
@@ -486,15 +496,9 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		jointMS3D.NumRotationKeyframes= os::Byteswap::byteswap(jointMS3D.NumRotationKeyframes);
 		jointMS3D.NumTranslationKeyframes = os::Byteswap::byteswap(jointMS3D.NumTranslationKeyframes);
 #endif
-		pPtr = pPtr + sizeof(MS3DJoint) - MS3DJOINT_NUM_PAD_BYTES;
-		if (pPtr > buffer+fileSize)
-		{
-			delete [] buffer;
-			delete [] vertices;
-			delete [] triangles;
-			os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-			return false;
-		}
+		jointMS3D.Name[sizeof(jointMS3D.Name)-1] = 0;	// 0 terminate strings
+		jointMS3D.ParentName[sizeof(jointMS3D.ParentName)-1] = 0;
+		pPtr = pPtr + MS3DJoint::dataSize();
 
 		ISkinnedMesh::SJoint *jnt = AnimatedMesh->addJoint();
 
@@ -531,6 +535,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		const u16 numRotationKeyframes = jointMS3D.NumRotationKeyframes;
 		for (j=0; j < numRotationKeyframes; ++j)
 		{
+			if ( BEYOND_EOF(sizeof(MS3DKeyframe)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading rotation keys");
 			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
 			//printf("rotation kf = %p (%d)\n", &kf, (int)((long long)&kf % 4));
 #ifdef __BIG_ENDIAN__
@@ -539,14 +545,6 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
-			if (pPtr > buffer+fileSize)
-			{
-				delete [] buffer;
-				delete [] vertices;
-				delete [] triangles;
-				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-				return false;
-			}
 
 			ISkinnedMesh::SRotationKey *k=AnimatedMesh->addRotationKey(jnt);
 			k->frame = kf.Time * framesPerSecond-1;
@@ -572,6 +570,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 		const u16 numTranslationKeyframes = jointMS3D.NumTranslationKeyframes;
 		for (j=0; j<numTranslationKeyframes; ++j)
 		{
+			if ( BEYOND_EOF(sizeof(MS3DKeyframe)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading translation keys");
 			memcpy(&kf, pPtr, sizeof(MS3DKeyframe));
 			//printf("translation kf = %p (%d)\n", kf, (int)((long long)kf % 4));
 
@@ -581,14 +581,6 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 				kf.Parameter[l] = os::Byteswap::byteswap(kf.Parameter[l]);
 #endif
 			pPtr += sizeof(MS3DKeyframe);
-			if (pPtr > buffer+fileSize)
-			{
-				delete [] buffer;
-				delete [] vertices;
-				delete [] triangles;
-				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-				return false;
-			}
 
 			ISkinnedMesh::SPositionKey *k=AnimatedMesh->addPositionKey(jnt);
 			k->frame = kf.Time * framesPerSecond-1;
@@ -603,8 +595,11 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 	core::array<MS3DVertexWeights> vertexWeights;
 	f32 weightFactor=0;
 
-	if (jointCount && (pHeader->Version == 4) && (pPtr < buffer+fileSize))
+	if (jointCount && (pHeader->Version == 4) && (pPtr < bufferEnd))
 	{
+		// comment subVersion, always 1
+		if ( BEYOND_EOF(sizeof(s32)) )
+			LOAD_CLEAN_ABORT("Unexpected EOF reading sub version");
 		s32 subVersion = *(const s32*)pPtr; // comment subVersion, always 1
 #ifdef __BIG_ENDIAN__
 		subVersion = os::Byteswap::byteswap(subVersion);
@@ -613,6 +608,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 
 		for (u32 j=0; j<4; ++j) // four comment groups
 		{
+			if ( BEYOND_EOF(sizeof(u32)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading number comment groups");
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 			os::Printer::log("Skipping comment group", core::stringc(j+1).c_str());
 #endif
@@ -621,33 +618,37 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			numComments = os::Byteswap::byteswap(numComments);
 #endif
 			pPtr += sizeof(u32);
+
 			for (i=0; i<numComments; ++i)
 			{
 				// according to scorpiomidget this field does
 				// not exist for model comments. So avoid to
 				// read it
 				if (j!=3)
+				{
+					if ( BEYOND_EOF(sizeof(s32)) )
+						LOAD_CLEAN_ABORT("Unexpected EOF reading comments");
 					pPtr += sizeof(s32); // index
+				}
+
+				if ( BEYOND_EOF(sizeof(s32)) )
+					LOAD_CLEAN_ABORT("Unexpected EOF reading comment length");
 				s32 commentLength = *(const s32*)pPtr;
 #ifdef __BIG_ENDIAN__
 				commentLength = os::Byteswap::byteswap(commentLength);
 #endif
 				pPtr += sizeof(s32);
-				pPtr += commentLength;
-			}
 
-			if (pPtr > buffer+fileSize)
-			{
-				delete [] buffer;
-				delete [] vertices;
-				delete [] triangles;
-				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-				return false;
+				if ( bufferEnd-pPtr < commentLength)
+					LOAD_CLEAN_ABORT("Unexpected EOF skipping comments");
+				pPtr += commentLength;
 			}
 		}
 
-		if (pPtr < buffer+fileSize)
+		if (pPtr < bufferEnd)
 		{
+			if ( BEYOND_EOF(sizeof(s32)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading sub version");
 			subVersion = *(const s32*)pPtr; // vertex subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
@@ -664,45 +665,38 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			// read vertex weights, ignoring data 'extra' from 1.8.2
 			vertexWeights.reallocate(numVertices);
 			const char offset = (subVersion==1)?6:10;
+			if ( BEYOND_EOF(offset*numVertices) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading vertex weights");
 			for (i=0; i<numVertices; ++i)
 			{
 				vertexWeights.push_back(*(const MS3DVertexWeights*)pPtr);
 				pPtr += offset;
 			}
-
-			if (pPtr > buffer+fileSize)
-			{
-				delete [] buffer;
-				delete [] vertices;
-				delete [] triangles;
-				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-				return false;
-			}
 		}
 
-		if (pPtr < buffer+fileSize)
+		if (pPtr < bufferEnd)
 		{
+			if ( BEYOND_EOF(sizeof(s32)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading joint subVersion");
 			subVersion = *(const s32*)pPtr; // joint subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
 #endif
 			pPtr += sizeof(s32);
+
 			// skip joint colors
 #ifdef _IRR_DEBUG_MS3D_LOADER_
 			os::Printer::log("Skip joint color");
 #endif
+			if ( BEYOND_EOF(3*sizeof(float)*jointCount) )
+				LOAD_CLEAN_ABORT("Unexpected EOF skipping joint colors");
 			pPtr += 3*sizeof(float)*jointCount;
-
-			if (pPtr > buffer+fileSize)
-			{
-				delete [] buffer;
-				os::Printer::log("Loading failed. Corrupted data found", file->getFileName(), ELL_ERROR);
-				return false;
-			}
 		}
 
-		if (pPtr < buffer+fileSize)
+		if (pPtr < bufferEnd)
 		{
+			if ( BEYOND_EOF(sizeof(s32)) )
+				LOAD_CLEAN_ABORT("Unexpected EOF reading model subVersion");
 			subVersion = *(const s32*)pPtr; // model subVersion, 1 or 2
 #ifdef __BIG_ENDIAN__
 			subVersion = os::Byteswap::byteswap(subVersion);
@@ -712,7 +706,8 @@ bool CMS3DMeshFileLoader::load(io::IReadFile* file)
 			os::Printer::log("Skip model extra information");
 #endif
 			// now the model extra information would follow
-			// we also skip this for now
+			// but we stop reading the file here
+			// NOTE: we still have pointers directly to the memory, so can't release buffer yet!
 		}
 	}
 

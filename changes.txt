@@ -1,7 +1,7 @@
 ﻿--------------------------
 Changes in 1.8.6
 - Backport ms3d loader fixes from trunk
-- Harden 3ds,b3d,csm, collada, lmts, lwo, md2, ms3d, my3d, obj loaders. They weren't written with safety in mind, only use with files you trust.
+- Harden 3ds,b3d,csm, collada, lmts, lwo, md2, ms3d, my3d, obj, oct loaders. They weren't written with safety in mind, only use with files you trust.
 - Harden npk, pak, wad and tar archive readers. They weren't written with safety in mind, only use with files you trust.
 - Harden zip reader. Thanks @Lars Müller for reporting some of the problems. 
   There are likely many more security problems in it as this wasn't written with safety in mind.

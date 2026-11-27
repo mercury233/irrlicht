@@ -52,7 +52,7 @@ void COCTLoader::OCTLoadLights(io::IReadFile* file, scene::ISceneNode * parent, 
 	if (rewind)
 		file->seek(0);
 
-	octHeader header;
+	octHeader header = {};
 	file->read(&header, sizeof(octHeader));
 
 	file->seek(sizeof(octVert)*header.numVerts, true);
@@ -85,8 +85,9 @@ IAnimatedMesh* COCTLoader::createMesh(io::IReadFile* file)
 	if (!file)
 		return 0;
 
-	octHeader header;
-	file->read(&header, sizeof(octHeader));
+	octHeader header = {};
+	if ( file->read(&header, sizeof(octHeader)) != sizeof(octHeader) )
+		return 0;
 
 	octVert * verts = new octVert[header.numVerts];
 	octFace * faces = new octFace[header.numFaces];
@@ -100,12 +101,13 @@ IAnimatedMesh* COCTLoader::createMesh(io::IReadFile* file)
 
 	u32 i;
 	for (i = 0; i < header.numTextures; i++) {
-		octTexture t;
+		octTexture t = {};
 		file->read(&t, sizeof(octTexture));
+		t.fileName[sizeof(t.fileName)-1] = 0;
 		textures[t.id] = t;
 	}
 	for (i = 0; i < header.numLightmaps; i++) {
-		octLightmap t;
+		octLightmap t = {};
 		file->read(&t, sizeof(octLightmap));
 		lightmaps[t.id] = t;
 	}

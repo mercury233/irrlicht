@@ -1,4 +1,4 @@
-// Copyright (C) 2002-2012 Nikolaus Gebhardt 
+// Copyright (C) 2002-2012 Nikolaus Gebhardt
 // This file is part of the "Irrlicht Engine".
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 //
@@ -8,6 +8,7 @@
 // - Disabled logging define
 // - Changed some minor things (Don't remember what exactly.)
 // Thanks a lot to Murphy McCauley for writing this loader.
+// More changes to harden loader against memory troubles by Michael Zeilfelder
 
 //
 //  COCTLoader by Murphy McCauley (February 2005)

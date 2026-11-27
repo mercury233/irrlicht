@@ -119,7 +119,7 @@ struct SMyPixelColor16
 
 // RLE Header
 struct SMyRLEHeader
-{   SMyRLEHeader() {}
+{
     u32 nEncodedBytes;
     u32 nDecodedBytes;
 } PACK_STRUCT;

@@ -30,8 +30,8 @@
  -------------------------------------------------------------------------
  Issue Date: 26/08/2003
 
- This file implements password based file encryption and authentication 
- using AES in CTR mode, HMAC-SHA1 authentication and RFC2898 password 
+ This file implements password based file encryption and authentication
+ using AES in CTR mode, HMAC-SHA1 authentication and RFC2898 password
  based key derivation.
 
 */
@@ -131,8 +131,6 @@ void fcrypt_decrypt(unsigned char data[], unsigned int data_len, fcrypt_ctx cx[1
 
 int fcrypt_end(unsigned char mac[], fcrypt_ctx cx[1])
 {
-    unsigned int res = cx->mode;
-
     hmac_sha_end(mac, MAC_LENGTH(cx->mode), cx->auth_ctx);
     memset(cx, 0, sizeof(fcrypt_ctx));	/* clear the encryption context	*/
     return MAC_LENGTH(res);		/* return MAC length in bytes   */

@@ -574,7 +574,7 @@ void COBJMeshFileLoader::readMTL(const c8* fileName, const io::path& relPath)
 			getMeshTextureLoader()->setTexturePath(SceneManager->getParameters()->getAttributeAsString(OBJ_TEXTURE_PATH));
 	}
 
-	long filesize = mtlReader->getSize();
+	size_t filesize = mtlReader->getSize();
 	if (!filesize)
 	{
 		os::Printer::log("Skipping empty material file", realFile, ELL_INFORMATION);	// it's fine some tools export empty mtl files

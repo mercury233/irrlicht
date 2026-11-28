@@ -25,6 +25,7 @@ namespace scene
 // constructor
 CPLYMeshFileLoader::CPLYMeshFileLoader(scene::ISceneManager* smgr)
 : SceneManager(smgr), File(0), Buffer(0)
+, StartPointer(0), EndPointer(0), LineEndPointer(0)
 {
 }
 

@@ -21,6 +21,7 @@ namespace io
 
 class IReadFile;
 class IWriteFile;
+class IMemoryReadFile;
 class IFileList;
 class IAttributes;
 
@@ -40,7 +41,7 @@ public:
 	See IReferenceCounted::drop() for more information. */
 	virtual IReadFile* createAndOpenFile(const path& filename) =0;
 
-	//! Creates an IReadFile interface for accessing memory like a file.
+	//! Creates an IMemoryReadFile interface for accessing memory like a file.
 	/** This allows you to use a pointer to memory where an IReadFile is requested.
 	\param memory: A pointer to the start of the file in memory
 	\param len: The length of the memory in bytes
@@ -51,7 +52,7 @@ public:
 	The returned pointer should be dropped when no longer needed.
 	See IReferenceCounted::drop() for more information.
 	*/
-	virtual IReadFile* createMemoryReadFile(const void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false) =0;
+	virtual IMemoryReadFile* createMemoryReadFile(const void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false) =0;
 
 	//! Creates an IReadFile interface for accessing files inside files.
 	/** This is useful e.g. for archives.

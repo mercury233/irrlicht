@@ -342,7 +342,7 @@ IAnimatedMesh* COBJMeshFileLoader::createMesh(io::IReadFile* file)
 	{
 		scene::CDynamicMeshBuffer * mb = Materials[m]->Meshbuffer;
 		mb->setName(Materials[m]->Group);
-		
+
 		if ( mb->getIndexCount() > 0 )
 		{
 			if ( getIndexTypeHint() == EITH_OPTIMAL
@@ -574,7 +574,7 @@ void COBJMeshFileLoader::readMTL(const c8* fileName, const io::path& relPath)
 			getMeshTextureLoader()->setTexturePath(SceneManager->getParameters()->getAttributeAsString(OBJ_TEXTURE_PATH));
 	}
 
-	const long filesize = mtlReader->getSize();
+	long filesize = mtlReader->getSize();
 	if (!filesize)
 	{
 		os::Printer::log("Skipping empty material file", realFile, ELL_INFORMATION);	// it's fine some tools export empty mtl files
@@ -582,8 +582,9 @@ void COBJMeshFileLoader::readMTL(const c8* fileName, const io::path& relPath)
 		return;
 	}
 
-	c8* buf = new c8[filesize];
-	mtlReader->read((void*)buf, filesize);
+	c8* buf = new c8[filesize+1]; // plus null-terminator (some string functions used in parsing)
+	filesize = mtlReader->read((void*)buf, filesize);
+	buf[filesize] = 0;
 	const c8* bufEnd = buf+filesize;
 
 	SObjMtl* currMaterial = 0;

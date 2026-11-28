@@ -119,8 +119,7 @@ IAnimatedMesh* COgreMeshFileLoader::createMesh(io::IReadFile* file)
 	if ( getMeshTextureLoader() )
 		getMeshTextureLoader()->setMeshFile(file);
 
-	s16 id;
-
+	s16 id=0;
 	file->read(&id, 2);
 
 	if (id == COGRE_HEADER)
@@ -860,12 +859,12 @@ void COgreMeshFileLoader::composeObject(void)
 void COgreMeshFileLoader::getMaterialToken(io::IReadFile* file, core::stringc& token, bool noNewLine)
 {
 	bool parseString=false;
-	c8 c=0;
 	token = "";
 
 	if (file->getPos() >= file->getSize())
 		return;
 
+	c8 c=0;
 	file->read(&c, sizeof(c8));
 	// search for word beginning
 	while ( core::isspace(c) && (file->getPos() < file->getSize()))
@@ -875,25 +874,34 @@ void COgreMeshFileLoader::getMaterialToken(io::IReadFile* file, core::stringc& t
 			file->seek(-1, true);
 			return;
 		}
-		file->read(&c, sizeof(c8));
+		c = 0;
+		if ( file->read(&c, sizeof(c8)) == 0 )
+			return;
 	}
 	// check if we read a string
 	if (c=='"')
 	{
 		parseString = true;
-		file->read(&c, sizeof(c8));
+		c = 0;
+		if ( file->read(&c, sizeof(c8)) == 0 )
+			return;
 	}
 	do
 	{
 		if (c=='/')
 		{
-			file->read(&c, sizeof(c8));
+			c = 0;
+			if ( file->read(&c, sizeof(c8)) == 0 )
+				break;
 			// check for comments, cannot be part of strings
 			if (!parseString && (c=='/'))
 			{
 				// skip comments
-				while(c!='\n')
+				while(c && c!='\n')
+				{
+					c = 0;
 					file->read(&c, sizeof(c8));
+				}
 				if (!token.size())
 				{
 					// if we start with a comment we need to skip
@@ -904,7 +912,9 @@ void COgreMeshFileLoader::getMaterialToken(io::IReadFile* file, core::stringc& t
 				else
 				{
 					// else continue with next character
-					file->read(&c, sizeof(c8));
+					c = 0;
+					if ( file->read(&c, sizeof(c8)) == 0 )
+						break;
 					continue;
 				}
 			}
@@ -919,7 +929,9 @@ void COgreMeshFileLoader::getMaterialToken(io::IReadFile* file, core::stringc& t
 			}
 		}
 		token.append(c);
-		file->read(&c, sizeof(c8));
+		c = 0;
+		if ( file->read(&c, sizeof(c8)) == 0 )
+			break;
 		// read until a token delimiter is found
 	}
 	while (((!parseString && !core::isspace(c)) || (parseString && (c!='"'))) &&
@@ -1374,7 +1386,7 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 		return false;
 	}
 
-	s16 id;
+	s16 id=0;
 	file->read(&id, 2);
 	if (SwapEndian)
 		id = os::Byteswap::byteswap(id);
@@ -1393,7 +1405,7 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 		return false;
 	}
 
-	u16 bone=0;
+	u16 boneId=0;
 	f32 animationTotal=0.f;
 	while(file->getPos() < file->getSize())
 	{
@@ -1431,11 +1443,12 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 			break;
 		case COGRE_BONE_PARENT:
 			{
-				u16 parent;
-				readShort(file, data, &bone);
+				u16 parent=0;
+				boneId = 0;
+				readShort(file, data, &boneId);
 				readShort(file, data, &parent);
-				if (bone<Skeleton.Bones.size() && parent<Skeleton.Bones.size())
-					Skeleton.Bones[bone].Parent=parent;
+				if (boneId<Skeleton.Bones.size() && parent<Skeleton.Bones.size())
+					Skeleton.Bones[boneId].Parent=parent;
 			}
 			break;
 		case COGRE_ANIMATION:
@@ -1454,9 +1467,9 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 			break;
 		case COGRE_ANIMATION_TRACK:
 #ifdef IRR_OGRE_LOADER_DEBUG
-			os::Printer::log("for Bone ", core::stringc(bone), ELL_DEBUG);
+			os::Printer::log("for Bone ", core::stringc(boneId), ELL_DEBUG);
 #endif
-				readShort(file, data, &bone); // store current bone
+				readShort(file, data, &boneId); // store current bone
 			break;
 		case COGRE_ANIMATION_KEYFRAME:
 			{
@@ -1473,7 +1486,7 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 				}
 				else
 					keyframe.Scale=core::vector3df(1,1,1);
-				keyframe.BoneID=bone;
+				keyframe.BoneID=boneId;
 			}
 			break;
 		case COGRE_ANIMATION_LINK:
@@ -1492,29 +1505,27 @@ bool COgreMeshFileLoader::loadSkeleton(io::IReadFile* meshFile, const core::stri
 
 void COgreMeshFileLoader::readChunkData(io::IReadFile* file, ChunkData& data)
 {
-	file->read(&data.header, sizeof(ChunkHeader));
+	data.read += (u32)file->read(&data.header, sizeof(ChunkHeader));
 	if (SwapEndian)
 	{
 		data.header.id = os::Byteswap::byteswap(data.header.id);
 		data.header.length = os::Byteswap::byteswap(data.header.length);
 	}
-	data.read += sizeof(ChunkHeader);
 }
 
 
 void COgreMeshFileLoader::readString(io::IReadFile* file, ChunkData& data, core::stringc& out)
 {
-	c8 c = 0;
 	out = "";
 
-	while (c!='\n')
+	while (1)
 	{
-		file->read(&c, sizeof(c8));
-		if (c!='\n')
-			out.append(c);
-
+		c8 c = 0;
+		data.read += (u32)file->read(&c, sizeof(c8));
+		if ( c == 0 || c == '\n' )
+			break;
+		out.append(c);
 	}
-	data.read+=out.size()+1;
 }
 
 
@@ -1522,48 +1533,44 @@ void COgreMeshFileLoader::readBool(io::IReadFile* file, ChunkData& data, bool& o
 {
 	// normal C type because we read a bit string
 	char c = 0;
-	file->read(&c, sizeof(char));
+	data.read += (u32)file->read(&c, sizeof(char));
 	out=(c!=0);
-	++data.read;
 }
 
 
 void COgreMeshFileLoader::readInt(io::IReadFile* file, ChunkData& data, s32* out, u32 num)
 {
 	// normal C type because we read a bit string
-	file->read(out, sizeof(int)*num);
+	data.read += (u32)file->read(out, sizeof(int)*num);
 	if (SwapEndian)
 	{
 		for (u32 i=0; i<num; ++i)
 			out[i] = os::Byteswap::byteswap(out[i]);
 	}
-	data.read+=sizeof(int)*num;
 }
 
 
 void COgreMeshFileLoader::readShort(io::IReadFile* file, ChunkData& data, u16* out, u32 num)
 {
 	// normal C type because we read a bit string
-	file->read(out, sizeof(short)*num);
+	data.read += (u32)file->read(out, sizeof(short)*num);
 	if (SwapEndian)
 	{
 		for (u32 i=0; i<num; ++i)
 			out[i] = os::Byteswap::byteswap(out[i]);
 	}
-	data.read+=sizeof(short)*num;
 }
 
 
 void COgreMeshFileLoader::readFloat(io::IReadFile* file, ChunkData& data, f32* out, u32 num)
 {
 	// normal C type because we read a bit string
-	file->read(out, sizeof(float)*num);
+	data.read += (u32)file->read(out, sizeof(float)*num);
 	if (SwapEndian)
 	{
 		for (u32 i=0; i<num; ++i)
 			out[i] = os::Byteswap::byteswap(out[i]);
 	}
-	data.read+=sizeof(float)*num;
 }
 
 

@@ -47,6 +47,7 @@ private:
 
 	struct ChunkHeader
 	{
+		ChunkHeader() : id(0), length(0) {}
 		u16 id;
 		u32 length;
 	} PACK_STRUCT;
@@ -222,7 +223,7 @@ private:
 	bool readSubMesh(io::IReadFile* file, ChunkData& parent, OgreSubMesh& subMesh);
 
 	void readChunkData(io::IReadFile* file, ChunkData& data);
-	void readString(io::IReadFile* file, ChunkData& data, core::stringc& out);
+	void readString(io::IReadFile* file, ChunkData& data, core::stringc& out); // rest of string until end of line or file
 	void readBool(io::IReadFile* file, ChunkData& data, bool& out);
 	void readInt(io::IReadFile* file, ChunkData& data, s32* out, u32 num=1);
 	void readShort(io::IReadFile* file, ChunkData& data, u16* out, u32 num=1);

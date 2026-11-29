@@ -34,13 +34,13 @@ public:
 	virtual IReadFile* createAndOpenFile(const io::path& filename) IRR_OVERRIDE;
 
 	//! Creates an IReadFile interface for accessing memory like a file.
-	virtual IMemoryReadFile* createMemoryReadFile(const void* memory, s32 len, const io::path& fileName, bool deleteMemoryWhenDropped = false) IRR_OVERRIDE;
+	virtual IMemoryReadFile* createMemoryReadFile(const void* memory, s32 len, const io::path& fileName, bool deleteMemoryWhenDropped = false, core::irrAllocator<u8>* allocator=0) IRR_OVERRIDE;
 
 	//! Creates an IReadFile interface for accessing files inside files
 	virtual IReadFile* createLimitReadFile(const io::path& fileName, IReadFile* alreadyOpenedFile, long pos, long areaSize) IRR_OVERRIDE;
 
 	//! Creates an IWriteFile interface for accessing memory like a file.
-	virtual IWriteFile* createMemoryWriteFile(void* memory, s32 len, const io::path& fileName, bool deleteMemoryWhenDropped=false) IRR_OVERRIDE;
+	virtual IWriteFile* createMemoryWriteFile(void* memory, s32 len, const io::path& fileName, bool deleteMemoryWhenDropped=false, core::irrAllocator<u8>* allocator=0) IRR_OVERRIDE;
 
 	//! Opens a file for write access.
 	virtual IWriteFile* createAndWriteFile(const io::path& filename, bool append=false) IRR_OVERRIDE;

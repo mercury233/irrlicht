@@ -22,7 +22,7 @@ namespace io
 	public:
 
 		//! Constructor
-		CMemoryReadFile(const void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped);
+		CMemoryReadFile(const void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped, core::irrAllocator<u8>* allocator=0);
 
 		//! Destructor
 		virtual ~CMemoryReadFile();
@@ -60,7 +60,8 @@ namespace io
 		long Len;
 		long Pos;
 		io::path Filename;
-		bool deleteMemoryWhenDropped;
+		bool DeleteMemoryWhenDropped;
+		core::irrAllocator<u8>* Allocator;
 	};
 
 	/*!
@@ -71,7 +72,7 @@ namespace io
 	public:
 
 		//! Constructor
-		CMemoryWriteFile(void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped);
+		CMemoryWriteFile(void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped, core::irrAllocator<u8>* allocator=0);
 
 		//! Destructor
 		virtual ~CMemoryWriteFile();
@@ -96,7 +97,8 @@ namespace io
 		long Len;
 		long Pos;
 		io::path Filename;
-		bool deleteMemoryWhenDropped;
+		bool DeleteMemoryWhenDropped;
+		core::irrAllocator<u8>* Allocator;
 	};
 
 } // end namespace io

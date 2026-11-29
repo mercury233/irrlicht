@@ -10,8 +10,8 @@ namespace io
 {
 
 
-CMemoryReadFile::CMemoryReadFile(const void* memory, long len, const io::path& fileName, bool d)
-: Buffer(memory), Len(len), Pos(0), Filename(fileName), deleteMemoryWhenDropped(d)
+CMemoryReadFile::CMemoryReadFile(const void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped, core::irrAllocator<u8>* allocator)
+: Buffer(memory), Len(len), Pos(0), Filename(fileName), DeleteMemoryWhenDropped(deleteMemoryWhenDropped), Allocator(allocator)
 {
 	#ifdef _DEBUG
 	setDebugName("CMemoryReadFile");
@@ -21,8 +21,13 @@ CMemoryReadFile::CMemoryReadFile(const void* memory, long len, const io::path& f
 
 CMemoryReadFile::~CMemoryReadFile()
 {
-	if (deleteMemoryWhenDropped)
-		delete [] (c8*)Buffer;
+	if (DeleteMemoryWhenDropped)
+	{
+		if ( Allocator )
+			Allocator->deallocate((u8*)Buffer);
+		else
+			delete [] (u8*)Buffer;
+	}
 }
 
 
@@ -89,8 +94,8 @@ const io::path& CMemoryReadFile::getFileName() const
 }
 
 
-CMemoryWriteFile::CMemoryWriteFile(void* memory, long len, const io::path& fileName, bool d)
-: Buffer(memory), Len(len), Pos(0), Filename(fileName), deleteMemoryWhenDropped(d)
+CMemoryWriteFile::CMemoryWriteFile(void* memory, long len, const io::path& fileName, bool deleteMemoryWhenDropped, core::irrAllocator<u8>* allocator)
+: Buffer(memory), Len(len), Pos(0), Filename(fileName), DeleteMemoryWhenDropped(deleteMemoryWhenDropped), Allocator(allocator)
 {
 	#ifdef _DEBUG
 	setDebugName("CMemoryWriteFile");
@@ -100,8 +105,13 @@ CMemoryWriteFile::CMemoryWriteFile(void* memory, long len, const io::path& fileN
 
 CMemoryWriteFile::~CMemoryWriteFile()
 {
-	if (deleteMemoryWhenDropped)
-		delete [] (c8*)Buffer;
+	if (DeleteMemoryWhenDropped)
+	{
+		if ( Allocator )
+			Allocator->deallocate((u8*)Buffer);
+		else
+			delete [] (u8*)Buffer;
+	}
 }
 
 
@@ -167,9 +177,9 @@ bool CMemoryWriteFile::flush()
 	return true; // no buffering, so nothing to do
 }
 
-IReadFile* createMemoryReadFile(const void* memory, long size, const io::path& fileName, bool deleteMemoryWhenDropped)
+IReadFile* createMemoryReadFile(const void* memory, long size, const io::path& fileName, bool deleteMemoryWhenDropped, core::irrAllocator<u8>* allocator)
 {
-	CMemoryReadFile* file = new CMemoryReadFile(memory, size, fileName, deleteMemoryWhenDropped);
+	CMemoryReadFile* file = new CMemoryReadFile(memory, size, fileName, deleteMemoryWhenDropped, allocator);
 	return file;
 }
 

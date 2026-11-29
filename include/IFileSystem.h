@@ -9,6 +9,7 @@
 #include "IXMLReader.h"
 #include "IXMLWriter.h"
 #include "IFileArchive.h"
+#include "irrAllocator.h"
 
 namespace irr
 {
@@ -48,11 +49,15 @@ public:
 	\param fileName: The name given to this file
 	\param deleteMemoryWhenDropped: True if the memory should be deleted
 	along with the IReadFile when it is dropped.
+	\param allocator When using Irrlicht as dll and you use this with deleteMemoryWhenDropped=true 
+	                 then you have to allocate the memory with an allocator and pass a pointer to that.
+					 Otherwise the file will try to delete the memory on the dll heap instead of your 
+					 application heap which will crash.
 	\return Pointer to the created file interface.
 	The returned pointer should be dropped when no longer needed.
 	See IReferenceCounted::drop() for more information.
 	*/
-	virtual IMemoryReadFile* createMemoryReadFile(const void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false) =0;
+	virtual IMemoryReadFile* createMemoryReadFile(const void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false, core::irrAllocator<u8>* allocator=0) =0;
 
 	//! Creates an IReadFile interface for accessing files inside files.
 	/** This is useful e.g. for archives.
@@ -75,11 +80,15 @@ public:
 	\param fileName: The name given to this file
 	\param deleteMemoryWhenDropped: True if the memory should be deleted
 	along with the IWriteFile when it is dropped.
+	\param allocator When using Irrlicht as dll and you use this with deleteMemoryWhenDropped=true 
+	                 then you have to allocate the memory with an allocator and pass a pointer to that.
+					 Otherwise the file will try to delete the memory on the dll heap instead of your 
+					 application heap which will crash.
 	\return Pointer to the created file interface.
 	The returned pointer should be dropped when no longer needed.
 	See IReferenceCounted::drop() for more information.
 	*/
-	virtual IWriteFile* createMemoryWriteFile(void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false) =0;
+	virtual IWriteFile* createMemoryWriteFile(void* memory, s32 len, const path& fileName, bool deleteMemoryWhenDropped=false, core::irrAllocator<u8>* allocator=0) =0;
 
 
 	//! Opens a file for write access.

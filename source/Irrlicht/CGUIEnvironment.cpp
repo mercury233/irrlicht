@@ -38,6 +38,7 @@
 #include "CGUIProfiler.h"
 
 #include "CDefaultGUIElementFactory.h"
+#include "IMemoryReadFile.h"
 #include "IWriteFile.h"
 #include "IXMLWriter.h"
 

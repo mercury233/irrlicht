@@ -15,6 +15,7 @@ extern "C" void bz_internal_error(int errorCode)
 #ifdef __IRR_COMPILE_WITH_ZIP_ARCHIVE_LOADER_
 
 #include "CFileList.h"
+#include "IMemoryReadFile.h"
 #include "coreutil.h"
 
 #include "IrrCompileConfig.h"
